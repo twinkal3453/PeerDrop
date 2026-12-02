@@ -1,0 +1,395 @@
+/* Body copy remains readable at browser-default font sizes. Metadata uses 12–13px. */
+.page-heading > div > p,
+.welcome-content > p,
+.action-card p,
+.drop-zone > p,
+.receive-hero-copy p,
+.receive-options p,
+.about-card p,
+.about-details > p,
+.about-hero p,
+.settings-section-heading p,
+.pair-start p,
+.connected-panel > p,
+.how-steps p,
+.modal > p {
+  font-size: 1rem;
+}
+.welcome-banner {
+  min-height: 290px;
+}
+.welcome-content {
+  padding-top: 30px;
+  padding-bottom: 30px;
+}
+.hero-badge {
+  line-height: 1.6;
+}
+.file-preview-image {
+  width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+  border-radius: 9px;
+}
+.incoming-file {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 20px 0;
+}
+.incoming-file strong {
+  overflow-wrap: anywhere;
+}
+.incoming-file p {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin-top: 8px;
+}
+.workspace-label,
+.eyebrow,
+.hero-badge,
+.device-compatibility > span {
+  font-size: 0.75rem;
+}
+.nav-item,
+.button,
+.file-info strong,
+.panel-heading h2,
+.tabs > button,
+.help-button,
+.action-cta {
+  font-size: 0.875rem;
+}
+.hero-link,
+.privacy-mini a,
+.pair-note {
+  font-size: 0.75rem;
+  line-height: 1.7;
+}
+.stat-card strong small {
+  display: block;
+  margin-left: 0;
+  margin-top: 3px;
+}
+.device-compatibility {
+  flex-wrap: wrap;
+}
+.hero-badge {
+  letter-spacing: 0.8px;
+}
+.welcome-content h2 {
+  margin-top: 16px;
+}
+.topbar-caption {
+  font-size: 0.875rem;
+}
+.trust-strip p {
+  line-height: 1.8;
+}
+.file-info > span {
+  flex-wrap: wrap;
+}
+.page-heading > div {
+  min-width: 0;
+}
+.panel-heading {
+  flex-wrap: wrap;
+}
+.settings-section .mode-options p {
+  font-size: 0.875rem;
+}
+.mode-options > button {
+  display: flex;
+  flex-direction: column;
+}
+.device-panel .panel-heading .status-badge {
+  margin-left: auto;
+}
+.pair-payload {
+  grid-template-columns: 310px 1fr;
+}
+.qr-frame {
+  width: 310px;
+  height: 310px;
+  padding: 5px;
+}
+.qr-frame img {
+  width: 300px;
+  height: 300px;
+}
+.qr-enlarge-hint {
+  margin: 7px auto 0;
+}
+.qr-frame.qr-enlarged {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  z-index: 95;
+  width: min(80vw, 80vh, 650px);
+  height: min(80vw, 80vh, 650px);
+  padding: 12px;
+  box-shadow: 0 0 0 100vmax #181224b3;
+  cursor: zoom-out;
+}
+.qr-frame.qr-enlarged img {
+  width: 100%;
+  height: 100%;
+}
+@media (max-width: 650px) {
+  .pair-payload {
+    grid-template-columns: 1fr;
+  }
+  .qr-frame {
+    width: min(100%, 310px);
+    height: auto;
+    aspect-ratio: 1;
+    margin: auto;
+  }
+  .qr-frame img {
+    width: 100%;
+    height: auto;
+  }
+}
+:root {
+  --muted: #687184;
+}
+:root[data-theme='dark'] {
+  --muted: #a5acc0;
+}
+.welcome-content > p {
+  color: #756781;
+}
+.hero-badge,
+.hero-link {
+  color: #775aa6;
+}
+.privacy-mini p,
+.privacy-mini a {
+  color: #77678e;
+}
+.activity-empty p,
+.pair-note,
+.device-subtitle,
+.file-detail,
+.stat-card strong small,
+.app-footer,
+.device-compatibility {
+  color: var(--muted);
+}
+.trust-strip p,
+.trust-tag {
+  color: #567461;
+}
+.action-receive .action-cta {
+  color: #367d69;
+}
+.status-completed {
+  color: #36735f;
+}
+.status-offered,
+.status-queued {
+  color: #896526;
+}
+[data-theme='dark'] .trust-strip p,
+[data-theme='dark'] .trust-tag {
+  color: #a4c5b2;
+}
+[data-theme='dark'] .action-receive .action-cta {
+  color: #89c9b3;
+}
+.connection-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 14px 30px;
+  background: #fff0f2;
+  color: #a83f57;
+  font-size: 0.875rem;
+}
+[data-theme='dark'] .connection-error-banner {
+  background: #3d2932;
+  color: #e2a0b2;
+}
+.sidebar {
+  overflow-y: auto;
+}
+@media (max-height: 800px) and (min-width: 761px) {
+  .privacy-mini {
+    display: none;
+  }
+  .workspace-label {
+    margin-top: 32px;
+  }
+}
+@media (max-width: 1250px) {
+  .topbar-caption {
+    display: none;
+  }
+  .stats-grid .stat-card {
+    align-items: flex-start;
+  }
+  .dashboard-lower {
+    grid-template-columns: 1.6fr 1fr;
+  }
+  .device-panel .panel-heading {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+  .device-panel .panel-heading h2 {
+    font-size: 0.875rem;
+  }
+}
+@media (max-width: 1020px) {
+  .dashboard-lower {
+    grid-template-columns: 1fr;
+  }
+  .device-panel {
+    display: none;
+  }
+  .stat-card {
+    flex-direction: column;
+  }
+  .stat-card strong small {
+    font-size: 0.75rem;
+  }
+}
+@media (max-width: 760px) {
+  .sidebar {
+    transform: translateX(calc(-100% - 40px));
+  }
+  .sidebar-open {
+    transform: translateX(0);
+  }
+  .topbar-caption {
+    display: none;
+  }
+  .dashboard-lower {
+    grid-template-columns: 1fr;
+  }
+  .stat-card {
+    flex-direction: row;
+  }
+}
+@media (max-width: 570px) {
+  .page-heading h1 {
+    font-size: 1.9rem;
+  }
+  .page-heading .eyebrow,
+  .hero-badge {
+    font-size: 0.625rem;
+  }
+  .welcome-content {
+    padding: 25px 20px;
+  }
+  .welcome-content > p {
+    max-width: 220px;
+    font-size: 0.875rem;
+  }
+  .welcome-content h2 {
+    font-size: 1.9rem;
+  }
+  .welcome-banner {
+    min-height: 300px;
+  }
+  .device-scene {
+    right: -100px;
+    top: 85px;
+    opacity: 0.3;
+  }
+  .welcome-content {
+    width: 66%;
+  }
+  .hero-badge {
+    max-width: 190px;
+  }
+  .hero-link {
+    max-width: 180px;
+    font-size: 0.75rem;
+  }
+  .share-actions {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .action-card {
+    display: flex;
+    gap: 20px;
+    padding: 23px;
+  }
+  .action-card .action-icon {
+    margin-bottom: 0;
+    width: 54px;
+    height: 54px;
+  }
+  .action-card p {
+    max-width: none;
+    font-size: 0.875rem;
+  }
+  .action-cta {
+    font-size: 0.875rem;
+  }
+  .stat-card {
+    padding: 17px 14px;
+    flex-direction: column;
+  }
+  .stat-card > div > span,
+  .stat-card strong small {
+    font-size: 0.75rem;
+  }
+  .stats-grid {
+    gap: 12px;
+  }
+  .help-button span {
+    display: none;
+  }
+  .pair-payload .eyebrow {
+    font-size: 0.625rem;
+  }
+  .receive-options strong {
+    font-size: 0.875rem;
+  }
+  .receive-options p {
+    font-size: 0.875rem;
+  }
+  .receive-options > button {
+    gap: 14px;
+  }
+  .trust-strip strong {
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+  .trust-strip p {
+    font-size: 0.75rem;
+  }
+  .trust-lock {
+    width: 26px;
+  }
+  .device-compatibility > span {
+    font-size: 0.625rem;
+  }
+  .app-footer {
+    font-size: 0.75rem;
+  }
+  .tabs {
+    gap: 16px;
+  }
+  .tabs > button {
+    font-size: 0.75rem;
+  }
+  .theme-options > button {
+    font-size: 0.875rem;
+  }
+  .modal-heading h2 {
+    overflow-wrap: anywhere;
+  }
+  .file-info strong {
+    font-size: 0.875rem;
+  }
+  .file-detail {
+    max-width: 100%;
+    font-size: 0.75rem;
+  }
+  .pair-status {
+    line-height: 1.8;
+  }
+}
