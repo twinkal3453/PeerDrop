@@ -1,0 +1,111 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+import { IceSettings } from '../features/connection/IceSettings';
+import { ConnectionDialog } from '../features/connection/ConnectionDialog';
+import {
+  DEFAULT_STUN_URL,
+  getIceServers,
+  resetIceServers,
+  setIceServers,
+} from '../services/webrtc/ice-configuration.service';
+import { DEFAULT_SETTINGS } from '../config/constants';
+import { useApp } from '../store/app-store';
+
+beforeEach(() => {
+  resetIceServers();
+  useApp.setState({
+    settings: { ...DEFAULT_SETTINGS, mode: 'internet' },
+    connection: 'idle',
+    connectionError: '',
+    localPayload: '',
+    localRole: null,
+  });
+});
+afterEach(() => {
+  resetIceServers();
+  useApp.setState({ settings: DEFAULT_SETTINGS, toasts: [] });
+});
+
+it('prefills Google STUN and enables Internet pairing without applying settings', () => {
+  const settings = render(<IceSettings locked={false} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Default Google STUN is ready');
+  expect(screen.getByLabelText('Server URLs (one per line)')).toHaveValue(DEFAULT_STUN_URL);
+  expect(screen.getByLabelText('TURN username')).toHaveValue('');
+  expect(screen.getByLabelText('TURN password')).toHaveValue('');
+  settings.unmount();
+  render(
+    <MemoryRouter>
+      <ConnectionDialog />
+    </MemoryRouter>,
+  );
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Generate connection offer' })).toBeEnabled();
+});
+
+it('restores the default from Settings after servers have been explicitly cleared', () => {
+  setIceServers('[]');
+  render(<IceSettings locked={false} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Internet setup required');
+  fireEvent.click(screen.getByRole('button', { name: 'Use default Google STUN' }));
+  expect(screen.getByRole('status')).toHaveTextContent('Default Google STUN is ready');
+  expect(getIceServers()).toEqual([{ urls: [DEFAULT_STUN_URL] }]);
+});
+
+it('guides users to Settings and blocks pairing after explicitly clearing Internet servers', () => {
+  setIceServers('[]');
+  render(
+    <MemoryRouter>
+      <ConnectionDialog />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent('Internet setup required');
+  expect(screen.getByRole('link', { name: 'Configure Internet connection' })).toHaveAttribute(
+    'href',
+    '/settings',
+  );
+  expect(screen.getByRole('button', { name: 'Generate connection offer' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'I’m receiving' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Paste offer' }), {
+    target: { value: 'PD1.payload' },
+  });
+  expect(screen.getByRole('button', { name: 'Create answer' })).toBeDisabled();
+});
+
+it('retains the applied server details when Settings is reopened during the same session', () => {
+  const first = render(<IceSettings locked={false} />);
+  fireEvent.change(screen.getByLabelText('Server URLs (one per line)'), {
+    target: { value: 'turns:example.org:5349?transport=tcp' },
+  });
+  fireEvent.change(screen.getByLabelText('TURN username'), { target: { value: 'user' } });
+  fireEvent.change(screen.getByLabelText('TURN password'), { target: { value: 'password' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply for this session' }));
+  expect(screen.getByRole('status')).toHaveTextContent('TURN configuration applied');
+  first.unmount();
+  render(<IceSettings locked={false} />);
+  expect(screen.getByLabelText('Server URLs (one per line)')).toHaveValue(
+    'turns:example.org:5349?transport=tcp',
+  );
+  expect(screen.getByLabelText('TURN username')).toHaveValue('user');
+  expect(screen.getByLabelText('TURN password')).toHaveValue('password');
+  expect(screen.getByLabelText('TURN password')).toHaveAttribute('type', 'password');
+});
+
+it('reports incomplete TURN credentials inline without replacing an applied STUN server', () => {
+  setIceServers('[{"urls":"stun:example.org:3478"}]');
+  render(<IceSettings locked={false} />);
+  fireEvent.change(screen.getByLabelText('Server URLs (one per line)'), {
+    target: { value: 'turn:example.org:3478' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply for this session' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('TURN requires the username and password');
+  expect(getIceServers()).toEqual([{ urls: ['stun:example.org:3478'] }]);
+});
+
+it('locks server edits during an active pairing', () => {
+  render(<IceSettings locked />);
+  expect(screen.getByLabelText('Server URLs (one per line)')).toBeDisabled();
+  expect(screen.getByLabelText('TURN username')).toBeDisabled();
+  expect(screen.getByLabelText('TURN password')).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Apply for this session' })).toBeDisabled();
+});

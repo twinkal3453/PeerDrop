@@ -17,6 +17,16 @@ Playwright uses Google Chrome installed on the host. To use a Playwright-managed
 
 Browser screenshots/traces are generated under ignored `test-results/` and `playwright-report/`. Do not commit SDP or real private files in test artifacts. The production build creates the service worker; dev mode does not enable offline caching.
 
+Internet setup regression tests cover the Google STUN default on offer and answer creation, explicitly cleared configuration, URL/credential validation, preserving valid configuration after invalid edits, local-mode isolation, and generic ICE/authentication diagnostics. Component and Chrome tests cover default-filled fields, pairing enabled without manually applying settings, clearing and restoring defaults, the setup link after clearing, route changes, locked edits, masked passwords, mobile overflow, and restoring Google STUN while clearing custom credentials on reload. The Chrome setup test checks that IndexedDB preferences and local storage contain neither custom endpoints nor credentials. It inspects configuration without starting ICE gathering; it does not verify a live Google STUN/TURN connection or connectivity between different networks. Existing local-mode transfer tests still exercise native WebRTC with no external ICE servers.
+
+## Internet setup and troubleshooting
+
+1. On both devices, select Settings → Internet. Google STUN (`stun:stun.l.google.com:19302`) is ready automatically, with no username, password or manual Apply step.
+2. To use custom servers, enter endpoint URLs (one per line) and any TURN username/password, then choose **Apply for this session**. Obtain these details from your own server or provider. Use advanced JSON for multiple server entries with different credentials.
+3. Keep both tabs open. Generate a new offer, send it to the receiver, create an answer, and return that answer to the sender before the pairing timeout. Increase the timeout in Settings if manual exchange needs more time.
+4. If STUN-only pairing fails across mobile data, carrier NAT or restrictive Wi-Fi, configure an authenticated TURN server reachable from both devices. Use the TCP/TLS endpoints supplied by your provider if UDP is blocked. A syntactically valid configuration does not prove server reachability.
+5. A full page reload/reopen restores Google STUN and clears custom endpoints and credentials for privacy. Reapply custom details if needed. **Use default Google STUN** also restores the default; **Clear session servers** removes all endpoints until you restore or apply a configuration.
+
 ## Physical-device checklist
 
 These scenarios require devices, permissions and networks beyond same-host automated contexts. Mark each result with browser versions and network conditions.

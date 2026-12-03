@@ -60,7 +60,9 @@ Folder selection flattens files to sanitized base filenames; directory trees are
 
 **Strict local (default):** `RTCPeerConnection({ iceServers: [] })`. No external signaling, STUN or TURN endpoints are configured. Devices generally need mutually reachable host candidates on the same network. Wi-Fi client isolation, mDNS candidate behavior, firewalls, VPNs, browser privacy rules and network topology can prevent connectivity. The app does not discover devices automatically.
 
-**Internet (optional):** configure your own ICE server array in Settings on the devices that need it. For example, replace the domain with a server you operate or are authorized to use:
+**Internet (optional):** selecting Internet mode uses `stun:stun.l.google.com:19302` automatically. No username, password or manual Apply step is needed for this default. Google receives STUN connectivity requests when pairing in Internet mode; Strict local never uses this endpoint. STUN alone cannot connect every pair of networks, so an authenticated TURN server may still be needed.
+
+To override the default, enter server URLs and optional TURN credentials in Settings and apply them for this session. Advanced JSON supports multiple server entries. For example, replace the domains and credentials with details from a server you operate or are authorized to use:
 
 ```json
 [
@@ -73,7 +75,7 @@ Folder selection flattens files to sanitized base filenames; directory trees are
 ]
 ```
 
-STUN assists connectivity discovery. TURN may relay encrypted transfer traffic and can incur costs under the user’s own service agreement. PeerDrop provides no hosted ICE service. Credentials remain in memory and are never saved to IndexedDB/localStorage. Reload clears them. Manual offer/answer signaling is used in both modes. Selected candidate statistics show Direct/Relayed when available; Unknown means the browser has not supplied enough information.
+STUN assists connectivity discovery. TURN may relay encrypted transfer traffic and can incur costs under the user’s own service agreement. PeerDrop provides no hosted ICE service. Custom endpoints and credentials remain in memory and are never saved to IndexedDB/localStorage. Reload or **Use default Google STUN** clears custom configuration and restores the default. **Clear session servers** explicitly removes all ICE servers for the current session and blocks Internet pairing until a configuration is restored. Clearing local application data restores Strict local mode and the dormant Internet default. Manual offer/answer signaling is used in both modes. Selected candidate statistics show Direct/Relayed when available; Unknown means the browser has not supplied enough information.
 
 ## Architecture
 

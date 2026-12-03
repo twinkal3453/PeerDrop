@@ -7,6 +7,7 @@ import {
 } from './signaling.service';
 import { useApp } from '../../store/app-store';
 import { errorMessage } from '../../utils/format';
+import { connectionIceServers, hasTurnServer } from './ice-configuration.service';
 export class PeerConnectionService {
   pc?: RTCPeerConnection;
   channel?: RTCDataChannel;
@@ -14,26 +15,42 @@ export class PeerConnectionService {
   private timer?: ReturnType<typeof setTimeout>;
   private statsTimer?: ReturnType<typeof setInterval>;
   private generation = 0;
+  private networkHelp = '';
+  private iceError = '';
   onChannel?: (channel: RTCDataChannel) => void;
   onDisconnect?: () => void;
   private state(patch: Partial<ReturnType<typeof useApp.getState>>) {
     useApp.setState(patch);
   }
   private create(settings: Settings, servers: RTCIceServer[]) {
+    const iceServers = connectionIceServers(settings.mode, servers);
     this.disconnect(false);
     if (!globalThis.RTCPeerConnection)
       throw new Error(
         'WebRTC is unavailable. Use a current Chrome, Edge, Firefox or Safari browser.',
       );
-    const pc = new RTCPeerConnection({ iceServers: settings.mode === 'local' ? [] : servers });
+    const pc = new RTCPeerConnection({ iceServers });
     this.pc = pc;
+    this.iceError = '';
+    this.networkHelp =
+      settings.mode === 'local'
+        ? 'Check that both devices share a network and that the firewall allows peer connections.'
+        : hasTurnServer(iceServers)
+          ? 'Check the TURN server address, credentials and firewall on both devices. Keep both tabs open and exchange a fresh offer and answer.'
+          : 'STUN alone cannot connect every pair of networks. Add an authenticated TURN server in Settings on both devices, then exchange a fresh offer and answer.';
     this.state({ connection: 'gathering', connectionError: '', fingerprint: '', localPayload: '' });
+    pc.onicecandidateerror = (event) => {
+      if (this.pc !== pc) return;
+      // One endpoint/address can fail while another succeeds. Report only if pairing fails.
+      if ([401, 403, 438].includes(event.errorCode))
+        this.iceError =
+          'The ICE server rejected authentication. Check the TURN username and password.';
+      else if (event.errorCode === 701 && !this.iceError)
+        this.iceError = 'An ICE server could not be reached. Check its address and network access.';
+    };
     pc.onconnectionstatechange = () => {
       if (this.pc !== pc) return;
-      if (pc.connectionState === 'failed')
-        this.fail(
-          'Connection failed. Check the network and firewall, then create a new connection.',
-        );
+      if (pc.connectionState === 'failed') this.fail(this.failureMessage('Connection failed.'));
       else if (pc.connectionState === 'disconnected') {
         this.state({
           connection: 'disconnected',
@@ -49,10 +66,18 @@ export class PeerConnectionService {
     };
     pc.ondatachannel = (e) => this.attachChannel(e.channel);
     this.timer = setTimeout(
-      () => this.fail('Pairing timed out. Generate a new offer and exchange both payloads again.'),
+      () =>
+        this.fail(
+          this.failureMessage(
+            'Pairing timed out. Exchange both payloads before the pairing timeout, or increase it in Settings.',
+          ),
+        ),
       settings.connectionTimeout * 1000,
     );
     return pc;
+  }
+  private failureMessage(reason: string) {
+    return [reason, this.iceError, this.networkHelp].filter(Boolean).join(' ');
   }
   private attachChannel(channel: RTCDataChannel) {
     if (
@@ -111,7 +136,7 @@ export class PeerConnectionService {
         cleanup();
         reject(
           new Error(
-            'ICE gathering timed out. Check the network or your custom ICE server settings.',
+            this.failureMessage('ICE gathering timed out. Check your configured ICE servers.'),
           ),
         );
       }, 15_000);
@@ -248,6 +273,7 @@ export class PeerConnectionService {
     if (this.pc) {
       this.pc.onconnectionstatechange = null;
       this.pc.ondatachannel = null;
+      this.pc.onicecandidateerror = null;
       this.pc.close();
     }
     this.pc = undefined;

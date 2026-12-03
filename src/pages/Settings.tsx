@@ -12,15 +12,15 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useApp } from '../store/app-store';
-import { engine, peer, setIceServers } from '../services/runtime';
+import { engine, peer, resetIceServers } from '../services/runtime';
 import { storage } from '../services/storage/indexed-db.service';
 import { DEFAULT_SETTINGS, MiB } from '../config/constants';
 import { Modal } from '../components/ui/Modal';
 import { errorMessage } from '../utils/format';
+import { IceSettings } from '../features/connection/IceSettings';
 export default function Settings() {
   const { settings, updateSettings, toast, connection } = useApp();
   const [name, setName] = useState(settings.deviceName);
-  const [ice, setIce] = useState('[]');
   const [confirm, setConfirm] = useState(false);
   const close = useCallback(() => setConfirm(false), []);
   const modeLocked = !['idle', 'disconnected', 'failed'].includes(connection);
@@ -31,8 +31,7 @@ export default function Settings() {
       await storage.clearAll();
       useApp.setState({ settings: DEFAULT_SETTINGS, history: [], transfers: [] });
       setName(DEFAULT_SETTINGS.deviceName);
-      setIce('[]');
-      setIceServers('[]');
+      resetIceServers();
       close();
       toast('Local application data has been cleared.');
     } catch (e) {
@@ -156,7 +155,8 @@ export default function Settings() {
                 <Globe2 size={22} />
                 <strong>Internet</strong>
                 <p>
-                  Your own STUN/TURN servers. Manual pairing, with the option of an encrypted relay.
+                  Different networks. Google STUN is included by default. Add TURN if a direct
+                  connection is blocked.
                 </p>
               </button>
             </div>
@@ -165,39 +165,7 @@ export default function Settings() {
                 Disconnect or reset pairing before changing connection mode.
               </p>
             )}
-            {settings.mode === 'internet' && (
-              <div className="ice-settings">
-                <label className="field">
-                  Custom ICE servers (JSON)
-                  <textarea
-                    rows={6}
-                    maxLength={16000}
-                    spellCheck={false}
-                    value={ice}
-                    onChange={(e) => setIce(e.target.value)}
-                    placeholder={'[{"urls":"stun:your-server.example:3478"}]'}
-                  />
-                </label>
-                <button
-                  className="button button-secondary button-sm"
-                  onClick={() => {
-                    try {
-                      setIceServers(ice);
-                      toast('ICE configuration applied for this session.');
-                    } catch (e) {
-                      toast(errorMessage(e), 'error');
-                    }
-                  }}
-                >
-                  Apply for this session
-                </button>
-                <p className="small muted">
-                  STUN helps discover connectivity. TURN may relay encrypted file traffic.
-                  Credentials stay in memory and are cleared on reload. Both peers may need
-                  reachable servers.
-                </p>
-              </div>
-            )}
+            {settings.mode === 'internet' && <IceSettings locked={modeLocked} />}
             <label className="field setting-field">
               Pairing timeout
               <select

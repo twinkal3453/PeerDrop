@@ -1786,6 +1786,23 @@ td small {
 .ice-settings button {
   margin: 12px 0;
 }
+.ice-fields {
+  min-width: 0;
+  margin: 20px 0;
+  padding: 0;
+  border: 0;
+}
+.ice-fields legend {
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+.ice-fields .field + .field {
+  margin-top: 12px;
+}
+.ice-fields summary {
+  margin: 12px 0;
+  cursor: pointer;
+}
 .settings-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;

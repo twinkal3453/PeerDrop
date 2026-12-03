@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Check,
   Copy,
@@ -18,6 +18,7 @@ import { downloadBlob, errorMessage } from '../../utils/format';
 import { QrCode } from './QrCode';
 import { CameraScanner } from './CameraScanner';
 import { COPY, LIMITS } from '../../config/constants';
+import { INTERNET_SETUP_HELP } from '../../services/webrtc/ice-configuration.service';
 export function ConnectionDialog() {
   const { settings, localPayload, localRole, connection, connectionError, fingerprint, peerName } =
     useApp();
@@ -59,6 +60,7 @@ export function ConnectionDialog() {
     }
   };
   const active = ['gathering', 'waiting', 'connecting'].includes(connection);
+  const setupRequired = settings.mode === 'internet' && !getIceServers().length;
   return (
     <Modal
       title={connection === 'connected' ? 'You’re connected.' : 'Bring your devices together.'}
@@ -90,7 +92,7 @@ export function ConnectionDialog() {
       ) : (
         <>
           <p className="muted dialog-intro">
-            Pair once. Share directly. No account or server in between.
+            Pair once. Share over an encrypted connection. No account needed.
           </p>
           <div className="segmented">
             <button
@@ -113,9 +115,17 @@ export function ConnectionDialog() {
             <p>
               {settings.mode === 'local'
                 ? COPY.localHelp
-                : 'Internet mode uses only the ICE servers you configured. TURN may relay encrypted traffic. Pairing remains manual.'}
+                : 'Internet mode uses Google STUN by default, or your custom ICE servers. TURN may relay encrypted traffic. Pairing remains manual.'}
             </p>
           </div>
+          {setupRequired && (
+            <div className="error-box" role="alert">
+              <p>{INTERNET_SETUP_HELP}</p>
+              <Link className="text-button" to="/settings" onClick={close}>
+                Configure Internet connection
+              </Link>
+            </div>
+          )}
           {!localPayload && role === 'send' && (
             <div className="pair-start">
               <div className="pair-orbit">
@@ -125,7 +135,7 @@ export function ConnectionDialog() {
               <p>Generate an offer, share it with your other device, then paste its answer here.</p>
               <button
                 className="button button-primary"
-                disabled={busy}
+                disabled={busy || setupRequired}
                 onClick={() => void run(() => peer.offer(settings, getIceServers()))}
               >
                 {busy ? <LoaderCircle className="spin" size={18} /> : <QrIcon size={18} />}Generate
@@ -213,7 +223,7 @@ export function ConnectionDialog() {
               <div className="button-row">
                 <button
                   className="button button-primary button-sm"
-                  disabled={busy || !input.trim()}
+                  disabled={busy || !input.trim() || setupRequired}
                   onClick={() =>
                     void run(() =>
                       localRole === 'offer'

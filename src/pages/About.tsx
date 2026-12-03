@@ -51,9 +51,9 @@ export default function About() {
           <Globe2 size={27} />
           <h3>A little further, your way.</h3>
           <p>
-            Configure your own STUN or TURN servers in Internet mode. STUN assists connectivity;
-            TURN can relay encrypted traffic. Connection statistics show direct or relayed when
-            available.
+            Internet mode includes Google STUN by default. You can configure your own STUN or TURN
+            servers in Settings. TURN can relay encrypted traffic when a direct connection is
+            blocked. Connection statistics show direct or relayed when available.
           </p>
         </section>
       </div>

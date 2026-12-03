@@ -20,6 +20,8 @@ Manual payloads start with `PD1.` (base64url JSON) or `PD1Z.` (base64url deflate
 
 `type` is `offer` or `answer`; answers must use the offer session UUID. Device names have 1–60 characters. SDP must include an application media section and SHA-256 fingerprint. Input and decompressed output have a 96,000-byte/character envelope limit, and creation time must be within 30 minutes of the receiver clock. Browser SDP parsing performs the final SDP validation. No candidate trickling or remote lookup exists. QR generation is skipped over 1,800 UTF-8 bytes.
 
+Both devices must select the same connection mode. Strict local always uses an empty ICE server list. Internet mode automatically uses `stun:stun.l.google.com:19302` unless the user replaces or explicitly clears the session configuration. Custom STUN/TURN overrides must be applied before generating fresh payloads; clearing all servers blocks Internet offer/answer creation until configuration is restored. Reload restores Google STUN and discards custom endpoints and credentials. TURN credentials must be supplied locally on each device and are never added to the signaling envelope. STUN alone cannot traverse every NAT/firewall; an authenticated, reachable TURN relay may be needed. An ICE endpoint error is diagnostic until gathering or pairing actually fails, because other endpoints/candidates can still work. These changes do not alter the v1 envelope or file transfer protocol.
+
 ## JSON controls
 
 Every message has numeric `v: 1` and a whitelisted `type`. Controls are limited to 8 KiB; invalid versions, malformed JSON, invalid IDs, unsafe numeric values and unrecognized types cause safe connection teardown. Controls are also rate-limited.
