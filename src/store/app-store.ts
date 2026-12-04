@@ -1,7 +1,13 @@
 import { create } from 'zustand';
 import { DEFAULT_SETTINGS } from '../config/constants';
 import { storage } from '../services/storage/indexed-db.service';
-import type { ConnectionStatus, HistoryRecord, Settings, Transfer } from '../types';
+import type {
+  ConnectionStatus,
+  HistoryRecord,
+  PairingInvitation,
+  Settings,
+  Transfer,
+} from '../types';
 interface Toast {
   id: string;
   message: string;
@@ -21,6 +27,7 @@ interface AppState {
   connectionError: string;
   connectionWarning: string;
   pairingOpen: boolean;
+  pairingInvitation?: PairingInvitation;
   toasts: Toast[];
   hydrate: () => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => void;

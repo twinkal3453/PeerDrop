@@ -1,4 +1,10 @@
 export type ConnectionMode = 'local' | 'internet';
+export interface PairingInvitation {
+  input: string;
+  type: 'offer' | 'answer';
+  mode: ConnectionMode;
+  name: string;
+}
 export type ConnectionStatus =
   'idle' | 'gathering' | 'waiting' | 'connecting' | 'connected' | 'disconnected' | 'failed';
 export type TransferStatus =

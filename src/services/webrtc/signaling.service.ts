@@ -1,4 +1,5 @@
 import { LIMITS } from '../../config/constants';
+import { unwrapPairingInput } from './pairing-links.service';
 export interface ConnectionPayload {
   v: 1;
   type: 'offer' | 'answer';
@@ -79,7 +80,7 @@ export async function encodePayload(payload: ConnectionPayload): Promise<string>
   );
 }
 export async function decodePayload(input: string): Promise<ConnectionPayload> {
-  const text = input.trim();
+  const { payload: text, role } = unwrapPairingInput(input);
   if (text.length > LIMITS.payload || !/^PD1Z?\.[\w-]+$/.test(text))
     throw new Error('Invalid connection payload. Use a PeerDrop offer or answer.');
   try {
@@ -98,7 +99,10 @@ export async function decodePayload(input: string): Promise<ConnectionPayload> {
         LIMITS.payload,
       );
     }
-    return validatePayload(JSON.parse(new TextDecoder().decode(bytes)));
+    const payload = validatePayload(JSON.parse(new TextDecoder().decode(bytes)));
+    if (role && role !== payload.type)
+      throw new Error('This pairing link does not match its connection payload type.');
+    return payload;
   } catch (error) {
     if (error instanceof Error && /expired|browser|payload/.test(error.message)) throw error;
     throw new Error('The connection payload is damaged. Copy or export it again.');

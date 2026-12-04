@@ -22,6 +22,7 @@ Production output is entirely static in `dist/`. Serve it over HTTPS. Opening `i
 
 - Dashboard, send, receive, transfers, searchable/filterable history, settings and about routes.
 - Manual, validated SDP offer/answer exchange; compressed connection payloads with version, session ID, age and mode checks.
+- Pairing links and QR codes carry the full offer/answer in the URL fragment, open the appropriate app route, and require explicit review. Same-browser answer links can hand off to the original sender tab without a server.
 - QR generation using **[code-generator-library](https://www.npmjs.com/package/code-generator-library)**, camera scanning with `qr-scanner`, text/clipboard pairing, and connection file import/export.
 - QR capacity guard: payloads above 1,800 UTF-8 bytes use text/file alternatives; generation failure also falls back safely.
 - Drag/drop, multiple files, folder selection where supported, raster image previews and a sequential send queue.
@@ -39,8 +40,8 @@ Production output is entirely static in `dist/`. Serve it over HTTPS. Opening `i
 1. Open PeerDrop on both devices, preferably on the same Wi-Fi network.
 2. On the sending device, choose **Send files**, select files, and click **Connect a device**.
 3. Choose **I’m sending**, then **Generate connection offer**. Wait for ICE gathering.
-4. Share the QR, full payload text or exported connection file with the receiver through a channel you trust.
-5. Paste/import/scan the receiver’s **answer** on the sender and select **Connect device**.
+4. Share the QR, **Copy pairing link**, full payload text or exported connection file through a channel you trust. Keep the original sender tab open.
+5. Return the receiver’s **answer** by QR/link/payload. An answer link opened in another tab in the same browser profile/origin hands it to the original sender tab for review. Select **Connect device** there. Otherwise scan/paste the answer inside the original tab.
 6. Compare the connection fingerprints shown on both devices over a trusted channel.
 7. Close the dialog and select **Start transfer**. The receiver must approve each file.
 8. Check Active transfers. Completed means the receiver validated the byte count and acknowledged it.
@@ -48,13 +49,15 @@ Production output is entirely static in `dist/`. Serve it over HTTPS. Opening `i
 ## Receiver workflow
 
 1. Choose **Receive files**, then **Pair with sender**.
-2. Scan/paste/import the sender’s offer, then select **Create answer**.
+2. Open the sender’s pairing link or scan its QR with a phone camera to open PeerDrop. Review the invitation; explicitly select its mode if needed, then choose **Accept offer and create answer**. In-app raw QR/payload/file exchange still uses **Create answer**.
 3. Share the full generated answer with the sender. Both exchanges are necessary.
 4. Once connected, compare fingerprints. Accept or decline each incoming request.
 5. **Accept** uses the shared browser-memory budget. **Save directly to disk** asks for a local destination in supported browsers, then streams chunks there.
 6. Use **Save file** to download a completed Blob. Release a downloaded file to free the app’s retained memory.
 
 Folder selection flattens files to sanitized base filenames; directory trees are not recreated. Duplicate received names get a numeric suffix. Received contents are opaque downloads; raster previews are limited to PNG, JPEG, GIF and WebP.
+
+Pairing QR/link exchange is two-way: the receiver must return an answer to the sender. It replaces a signaling server, not the network path between devices. The link contains connection details, not file bytes, and does not bypass NAT/firewalls or provide identity verification. Files still require separate per-file receiver approval. Share links privately and compare fingerprints. Opening an offer link does not start ICE or change modes automatically. The app clears the displayed link after importing it; browser history/sync, clipboard and external messaging can retain links. Links expire with the underlying payload/session. If a full link is too large for QR but the raw payload fits, the QR uses the raw payload and must be scanned inside PeerDrop. A closed/reloaded sender tab cannot restore its original connection; start fresh if tab handoff is unavailable.
 
 ## Connection modes
 

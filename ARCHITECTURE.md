@@ -2,7 +2,7 @@
 
 ## Boundaries
 
-The browser owns connection setup, signaling, transfer orchestration, local persistence and file sinks. Static hosting supplies application assets. Hosting is never involved in file signaling or file-content transport. Strict local mode has no external ICE endpoints; Internet mode is an explicit in-memory configuration.
+The browser owns connection setup, signaling, transfer orchestration, local persistence and file sinks. Static hosting supplies application assets. Hosting is never involved in file signaling or file-content transport. Strict local mode has no external ICE endpoints; Internet mode defaults to Google STUN with optional session-only custom overrides.
 
 ```text
 src/
@@ -27,7 +27,11 @@ public/                  Locally bundled app icons
 
 ## Connection lifecycle
 
-`idle → gathering → waiting → connecting → connected`. Failure/timeout transitions to `failed`; lost transport becomes `disconnected`. A fresh offer starts a new session and closes the previous RTCPeerConnection. ICE gathering is non-trickle: all candidates must be available before creating the manual payload. Offer and answer must share a session UUID. Cross-mode pairing is rejected.
+`idle → gathering → waiting → connecting → connected`. Failure/timeout transitions to `failed`; lost transport becomes `disconnected`. A fresh offer starts a new session and closes the previous RTCPeerConnection. ICE gathering is non-trickle: wait for completion up to 45 seconds, then permit a nonempty fixed candidate snapshot with a warning. Late candidates are not shared. The configured pairing deadline starts after payload generation. Offer and answer must share a session UUID and mode. Cross-mode pairing is rejected.
+
+Pairing links wrap the unchanged payload in `#/receive?connect=…` for offers and `#/send?connect=…` for answers. The codec validates the wrapper/type and existing bounded envelope without any HTTP lookup. The link importer waits for preference hydration, stages a validated invitation for explicit review, then replaces the displayed route to remove the payload. Mode changes require explicit selection; merely opening a link never creates a peer connection. Active pairing/transfers cannot be replaced by an incoming offer.
+
+The original offer tab listens on a same-origin BroadcastChannel until connection/disconnect. An answer opened in another tab can request handoff; the owner validates the payload's session/mode and current native signaling state, then stages it for user review and acknowledges a correlated request ID. Handoff never applies SDP automatically. Channels, deadlines, invitations and cancellation state are ephemeral and cleaned up. Unsupported channels, suspended tabs, other browser profiles/origins and reloaded/closed original tabs require manual scan/paste or a fresh session. This is client-side same-device messaging, not remote discovery or a signaling server.
 
 Generation counters prevent a cancelled asynchronous gather from publishing a stale payload. Connection timeout, ICE timeout, data-channel close/error, heartbeat timeout and periodic statistics are cleaned up during disconnection. Channel labels/reliability settings are validated. A single reliable ordered channel carries JSON controls and framed ArrayBuffers.
 

@@ -8,6 +8,8 @@ import {
 import { useApp } from '../../store/app-store';
 import { errorMessage } from '../../utils/format';
 import { connectionIceServers, hasTurnServer } from './ice-configuration.service';
+import { unwrapPairingInput } from './pairing-links.service';
+import { forwardPairingAnswer, listenForPairingAnswers } from './pairing-tabs.service';
 
 const ICE_GATHERING_TIMEOUT_MS = 45_000;
 
@@ -21,6 +23,8 @@ export class PeerConnectionService {
   private networkHelp = '';
   private iceError = '';
   private cancelGathering?: (reason?: Error) => void;
+  private stopAnswerInbox?: () => void;
+  private mode?: Settings['mode'];
   onChannel?: (channel: RTCDataChannel) => void;
   onDisconnect?: () => void;
   private state(patch: Partial<ReturnType<typeof useApp.getState>>) {
@@ -35,6 +39,7 @@ export class PeerConnectionService {
       );
     const pc = new RTCPeerConnection({ iceServers });
     this.pc = pc;
+    this.mode = settings.mode;
     this.iceError = '';
     this.networkHelp =
       settings.mode === 'local'
@@ -109,7 +114,14 @@ export class PeerConnectionService {
     channel.onopen = () => {
       if (this.channel !== channel) return;
       clearTimeout(this.timer);
-      this.state({ connection: 'connected', connectionError: '', connectionWarning: '' });
+      this.stopAnswerInbox?.();
+      this.stopAnswerInbox = undefined;
+      this.state({
+        connection: 'connected',
+        connectionError: '',
+        connectionWarning: '',
+        pairingInvitation: undefined,
+      });
       this.onChannel?.(channel);
       const pc = this.pc;
       void this.updateFingerprint(pc);
@@ -205,6 +217,12 @@ export class PeerConnectionService {
       if (generation !== this.generation) return;
       this.state({ localPayload: payload, localRole: 'offer', connection: 'waiting' });
       this.startPairingTimer(pc, settings);
+      this.stopAnswerInbox = listenForPairingAnswers(async (input) => {
+        const payload = await decodePayload(input);
+        if (this.pc !== pc || !this.matchesCurrentOffer(payload)) return false;
+        this.stageInvitation(payload, input);
+        return true;
+      });
     } catch (error) {
       if (generation === this.generation) this.fail(errorMessage(error));
       throw error;
@@ -244,12 +262,71 @@ export class PeerConnectionService {
       );
     if (!this.pc || this.pc.signalingState !== 'have-local-offer')
       throw new Error('Create a fresh offer before applying an answer.');
+    if (this.mode && payload.mode !== this.mode)
+      throw new Error(
+        'This answer uses a different connection mode. Exchange a fresh offer and answer.',
+      );
     this.state({ connection: 'connecting', peerName: payload.name });
     // The channel can open before setRemoteDescription resolves on a fast local connection.
     // Set the pending state first so the open event remains the final authority.
     const pc = this.pc;
     await pc.setRemoteDescription({ type: 'answer', sdp: payload.sdp });
     await this.updateFingerprint(pc);
+  }
+  private matchesCurrentOffer(payload: ConnectionPayload) {
+    return (
+      payload.type === 'answer' &&
+      payload.session === this.session &&
+      this.pc?.signalingState === 'have-local-offer' &&
+      (!this.mode || payload.mode === this.mode)
+    );
+  }
+  private stageInvitation(payload: ConnectionPayload, input: string) {
+    const state = useApp.getState();
+    if (
+      payload.type === 'offer' &&
+      (['gathering', 'waiting', 'connecting', 'connected'].includes(state.connection) ||
+        state.transfers.some((transfer) => ['offered', 'transferring'].includes(transfer.status)))
+    )
+      throw new Error('Finish or reset your current connection before opening another offer.');
+    if (payload.type === 'answer' && !this.matchesCurrentOffer(payload))
+      throw new Error(
+        'Open the sender’s original PeerDrop tab and scan or paste this answer there. Keep that tab open; an offer cannot be restored after reload.',
+      );
+    this.state({
+      pairingInvitation: {
+        input,
+        type: payload.type,
+        mode: payload.mode,
+        name: payload.name.replace(/\p{Cc}/gu, ' ').trim() || 'Other device',
+      },
+      pairingOpen: true,
+      connectionError: '',
+    });
+  }
+  async importInvitation(input: string, signal?: AbortSignal) {
+    const generation = this.generation;
+    const payload = await decodePayload(input);
+    if (signal?.aborted || generation !== this.generation) return 'cancelled';
+    const raw = unwrapPairingInput(input).payload;
+    if (payload.type === 'answer' && !this.matchesCurrentOffer(payload)) {
+      const forwarded = await forwardPairingAnswer(raw, signal);
+      if (signal?.aborted || generation !== this.generation) return 'cancelled';
+      if (forwarded) return 'forwarded';
+    }
+    this.stageInvitation(payload, raw);
+    return 'review';
+  }
+  useInvitationMode() {
+    const state = useApp.getState();
+    const invitation = state.pairingInvitation;
+    if (
+      !invitation ||
+      invitation.type !== 'offer' ||
+      ['gathering', 'waiting', 'connecting', 'connected'].includes(state.connection)
+    )
+      throw new Error('Reset pairing before changing connection mode.');
+    state.updateSettings({ mode: invitation.mode });
   }
   private async updateFingerprint(pc = this.pc) {
     if (!pc?.localDescription?.sdp || !pc.remoteDescription?.sdp) return;
@@ -315,6 +392,9 @@ export class PeerConnectionService {
   disconnect(notify = true) {
     this.generation++;
     this.cancelGathering?.();
+    this.stopAnswerInbox?.();
+    this.stopAnswerInbox = undefined;
+    this.mode = undefined;
     clearTimeout(this.timer);
     clearInterval(this.statsTimer);
     if (this.channel) {
@@ -338,6 +418,7 @@ export class PeerConnectionService {
       connectionWarning: '',
       localPayload: '',
       localRole: null,
+      pairingInvitation: undefined,
       peerName: '',
       fingerprint: '',
       connectionType: 'Unknown',

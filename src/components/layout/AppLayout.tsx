@@ -29,6 +29,7 @@ import { peer } from '../../services/runtime';
 import { Modal } from '../ui/Modal';
 import { COPY } from '../../config/constants';
 import { IncomingRequest } from '../common/IncomingRequest';
+import { PairingLinkImport } from '../../features/connection/PairingLinkImport';
 const ConnectionDialog = lazy(() =>
   import('../../features/connection/ConnectionDialog').then((m) => ({
     default: m.ConnectionDialog,
@@ -225,6 +226,7 @@ export function AppLayout() {
             </button>
           </div>
         </header>
+        <PairingLinkImport />
         {pwa.needRefresh && (
           <div className="update-banner">
             <span>

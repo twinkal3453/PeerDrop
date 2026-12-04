@@ -21,6 +21,7 @@ beforeEach(() => {
     connectionWarning: '',
     localPayload: '',
     localRole: null,
+    pairingInvitation: undefined,
   });
 });
 afterEach(() => {
@@ -163,4 +164,28 @@ it('shows gathering warnings beside a generated answer without reporting a faile
   expect(screen.getByRole('textbox', { name: 'Connection answer' })).toHaveValue('PD1.test-answer');
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByRole('button', { name: 'Start a fresh connection' })).toBeEnabled();
+});
+
+it('requires explicit mode selection before accepting an imported Internet invitation', () => {
+  useApp.setState({
+    settings: DEFAULT_SETTINGS,
+    pairingInvitation: {
+      input: 'PD1.imported',
+      type: 'offer',
+      mode: 'internet',
+      name: '<img src=x onerror=alert(1)>',
+    },
+  });
+  const { container } = render(
+    <MemoryRouter>
+      <ConnectionDialog />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole('status', { name: 'Pairing invitation' })).toHaveTextContent(
+    'Internet pairing contacts Google STUN',
+  );
+  expect(screen.getByRole('textbox', { name: 'Paste offer' })).toHaveValue('PD1.imported');
+  expect(screen.getByRole('button', { name: 'Accept offer and create answer' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Use Internet for this invitation' })).toBeEnabled();
+  expect(container.querySelector('img[src=x]')).toBeNull();
 });

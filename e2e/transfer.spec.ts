@@ -249,7 +249,11 @@ test('responsive layouts, local theme preference and QR generation', async ({ pa
     const result = await Scanner.scanImage(image, { returnDetailedScanResult: true });
     return result.data as string;
   });
-  expect(scanned).toBe(generated);
+  expect(scanned).toBe(
+    await page.getByRole('textbox', { name: 'Pairing link', exact: true }).inputValue(),
+  );
+  const route = new URL(scanned).hash.slice(1);
+  expect(new URLSearchParams(route.slice(route.indexOf('?') + 1)).get('connect')).toBe(generated);
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

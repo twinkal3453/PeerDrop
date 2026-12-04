@@ -26,6 +26,12 @@ Either ICE connection failure or aggregate peer connection failure ends the atte
 
 Local ICE gathering waits for completion up to 45 seconds. At the deadline, a nonempty set of browser-generated candidates may be serialized as a fixed partial SDP snapshot with a local warning; zero candidates at the deadline is an error. Browser gathering can continue, but candidates found after the snapshot are not shared or trickled. A completed gather or partial snapshot without `srflx` or `relay` candidates produces an Internet warning rather than implying server reachability. The configured pairing timer begins only after local payload generation. Disconnect/failure explicitly cancels pending gathering and clears listeners/timers without depending on a native close event. These timing/diagnostic changes preserve the v1 envelope; connection success still requires an open DataChannel.
 
+### Pairing link wrapper
+
+Offers may be shared as `<app-url>#/receive?connect=<payload>` and answers as `<app-url>#/send?connect=<payload>`, where `<payload>` is the complete `PD1.`/`PD1Z.` string. The full input is limited to 100,096 characters (the existing 96,000 payload limit plus 4,096 wrapper characters). Links must be HTTP(S), carry exactly one `connect` fragment parameter, contain no embedded URL login, and match the payload type. Parsing never fetches or navigates to the supplied origin. Generated links retain the app path and remove outer hosting/authentication query parameters. The QR uses the full link when it fits the existing 1,800-byte QR cap, otherwise the raw payload; text/file fallback remains.
+
+Invitations are reviewed before native connection setup; Internet mode requires explicit mode selection when different from the current preference. Answers are still sent back manually by QR/link/payload. A same-device, same-origin tab channel can route an answer to its still-open original offer tab, with bounded input, current-session/mode validation and correlated acknowledgements. It stages the answer only: the user must select Connect device. The channel cannot connect remote devices or bypass ICE restrictions. No file bytes, TURN credentials, new signaling-envelope fields or transfer-protocol changes are introduced. Receiver file approval and FILE_ACK remain mandatory.
+
 ## JSON controls
 
 Every message has numeric `v: 1` and a whitelisted `type`. Controls are limited to 8 KiB; invalid versions, malformed JSON, invalid IDs, unsafe numeric values and unrecognized types cause safe connection teardown. Controls are also rate-limited.

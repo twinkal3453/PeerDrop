@@ -33,6 +33,10 @@ Internet setup regression tests cover the Google STUN default on offer and answe
 
 Fake-timer service tests cover delayed gathering, partial offer/answer snapshots, late-candidate exclusion, host-only and relay warnings, zero-candidate deadlines, the full post-generation pairing timeout, immediate cancellation without native close events, and failure/new-session races. A Chrome regression deliberately delays the receiver's gathering-complete signal for 20 seconds while keeping native local-mode candidates and the DataChannel. That test covers the former 15-second cutoff; it does not simulate a carrier network or contact STUN/TURN.
 
+Pairing-link unit/component tests cover offer/answer wrapping, subdirectory/hash routing, omitting hosting query parameters, unchanged raw input, size/expiry/type/mode validation, malformed/unsafe links, QR payload fallback, explicit invitation review and mode choice, active-session protection, and same-origin answer handoff without auto-applying SDP. Tab-channel tests cover unavailable APIs, correlation, malformed messages, cancellation, timeout and late-result cleanup.
+
+Chrome pairing-link tests decode an actual generated QR, open its offer link in a separate browser context, check explicit acceptance and mobile overflow, then open the answer link in a new tab in the sender's original context. The original tab must review/apply the answer. A native same-host DataChannel then transfers a binary file after receiver approval and validates SHA-256 and acknowledged completion. Static HTTP requests must not carry the fragment payload; IndexedDB/preferences/localStorage must not contain the imported offer/answer. A separate Internet invitation test verifies that opening the link and explicitly selecting Internet mode do not construct RTCPeerConnection until the user accepts. Physical camera scanning, browser-profile/tab suspension behavior and different-network connectivity still need manual testing.
+
 ## Physical-device checklist
 
 These scenarios require devices, permissions and networks beyond same-host automated contexts. Mark each result with browser versions and network conditions.
