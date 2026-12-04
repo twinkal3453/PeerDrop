@@ -26,6 +26,8 @@ Internet setup regression tests cover the Google STUN default on offer and answe
 3. Keep both tabs open. Generate a new offer, send it to the receiver, create an answer, and return that answer to the sender before the pairing timeout. Increase the timeout in Settings if manual exchange needs more time.
 4. If STUN-only pairing fails across mobile data, carrier NAT or restrictive Wi-Fi, configure an authenticated TURN server reachable from both devices. Use the TCP/TLS endpoints supplied by your provider if UDP is blocked. A syntactically valid configuration does not prove server reachability.
 5. A full page reload/reopen restores Google STUN and clears custom endpoints and credentials for privacy. Reapply custom details if needed. **Use default Google STUN** also restores the default; **Clear session servers** removes all endpoints until you restore or apply a configuration.
+6. After an Internet failure, **Configure Internet connection** should open Settings and close the pairing dialog. Local failures should keep local-network guidance. Unit tests also exercise ICE failure before the aggregate peer connection state changes, teardown, and TURN-specific guidance.
+7. If a device shows the older generic network/firewall error, ensure the latest `dist/` has been deployed and accept the PWA update on both devices after transfers finish. Reopen/reload, reapply custom TURN details, and exchange fresh payloads. Updating app code does not remove the need for a working network path.
 
 ## Physical-device checklist
 

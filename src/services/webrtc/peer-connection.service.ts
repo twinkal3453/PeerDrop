@@ -64,6 +64,11 @@ export class PeerConnectionService {
         this.statsTimer = setInterval(() => void this.updateStats(), 5000);
       }
     };
+    pc.oniceconnectionstatechange = () => {
+      if (this.pc !== pc) return;
+      // ICE can fail before the aggregate connection state changes in some browsers.
+      if (pc.iceConnectionState === 'failed') this.fail(this.failureMessage('Connection failed.'));
+    };
     pc.ondatachannel = (e) => this.attachChannel(e.channel);
     this.timer = setTimeout(
       () =>
@@ -272,6 +277,7 @@ export class PeerConnectionService {
     }
     if (this.pc) {
       this.pc.onconnectionstatechange = null;
+      this.pc.oniceconnectionstatechange = null;
       this.pc.ondatachannel = null;
       this.pc.onicecandidateerror = null;
       this.pc.close();

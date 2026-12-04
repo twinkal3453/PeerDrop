@@ -115,7 +115,7 @@ export function ConnectionDialog() {
             <p>
               {settings.mode === 'local'
                 ? COPY.localHelp
-                : 'Internet mode uses Google STUN by default, or your custom ICE servers. TURN may relay encrypted traffic. Pairing remains manual.'}
+                : 'Internet mode uses Google STUN by default, or your custom ICE servers. Some networks need an authenticated TURN relay configured in Settings on both devices. Pairing remains manual.'}
             </p>
           </div>
           {setupRequired && (
@@ -260,7 +260,12 @@ export function ConnectionDialog() {
           )}
           {(error || connectionError) && (
             <div className="error-box" role="alert">
-              {error || connectionError}
+              <p>{error || connectionError}</p>
+              {settings.mode === 'internet' && connection === 'failed' && !setupRequired && (
+                <Link className="text-button" to="/settings" onClick={close}>
+                  Configure Internet connection
+                </Link>
+              )}
             </div>
           )}
           {active && (

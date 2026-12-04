@@ -27,10 +27,12 @@ const offer = () =>
 class NativePeerStub {
   configuration: RTCConfiguration;
   connectionState = 'new';
+  iceConnectionState = 'new';
   iceGatheringState = 'complete';
   localDescription?: RTCSessionDescriptionInit;
   onicecandidateerror?: (event: { errorCode: number }) => void;
   onconnectionstatechange?: () => void;
+  oniceconnectionstatechange?: () => void;
   constructor(configuration: RTCConfiguration) {
     this.configuration = configuration;
   }
@@ -138,4 +140,48 @@ it('reports TURN authentication failure without exposing credentials', async () 
   expect(useApp.getState().connectionError).toContain('rejected authentication');
   expect(useApp.getState().connectionError).not.toContain('private-user');
   expect(useApp.getState().connectionError).not.toContain('private-password');
+});
+
+it('handles ICE failure before the aggregate connection state changes and releases the session', async () => {
+  await service.offer(settings, getIceServers());
+  const pc = service.pc as unknown as NativePeerStub;
+  const channel = service.channel!;
+  const closePeer = vi.spyOn(pc, 'close');
+  const disconnected = vi.fn();
+  service.onDisconnect = disconnected;
+  pc.iceConnectionState = 'failed';
+  pc.oniceconnectionstatechange?.();
+
+  expect(pc.connectionState).toBe('new');
+  expect(useApp.getState().connection).toBe('failed');
+  expect(useApp.getState().connectionError).toContain('Add an authenticated TURN server');
+  expect(useApp.getState().localPayload).toBe('');
+  expect(service.pc).toBeUndefined();
+  expect(channel.close).toHaveBeenCalledOnce();
+  expect(closePeer).toHaveBeenCalledOnce();
+  expect(disconnected).toHaveBeenCalledOnce();
+  expect(pc.oniceconnectionstatechange).toBeNull();
+});
+
+it('uses TURN-specific recovery for ICE failure after a relay was configured', async () => {
+  await service.offer(settings, [
+    { urls: 'turns:example.org:5349?transport=tcp', username: 'user', credential: 'secret' },
+  ]);
+  const pc = service.pc as unknown as NativePeerStub;
+  pc.iceConnectionState = 'checking';
+  pc.oniceconnectionstatechange?.();
+  expect(useApp.getState().connection).toBe('waiting');
+  pc.iceConnectionState = 'failed';
+  pc.oniceconnectionstatechange?.();
+  expect(useApp.getState().connectionError).toContain('Check the TURN server address');
+  expect(useApp.getState().connectionError).not.toContain('Add an authenticated TURN server');
+});
+
+it('keeps local ICE failure guidance independent of Internet server configuration', async () => {
+  await service.offer(DEFAULT_SETTINGS, getIceServers());
+  const pc = service.pc as unknown as NativePeerStub;
+  pc.iceConnectionState = 'failed';
+  pc.oniceconnectionstatechange?.();
+  expect(useApp.getState().connectionError).toContain('both devices share a network');
+  expect(useApp.getState().connectionError).not.toContain('TURN');
 });

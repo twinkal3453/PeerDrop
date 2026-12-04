@@ -22,6 +22,8 @@ Manual payloads start with `PD1.` (base64url JSON) or `PD1Z.` (base64url deflate
 
 Both devices must select the same connection mode. Strict local always uses an empty ICE server list. Internet mode automatically uses `stun:stun.l.google.com:19302` unless the user replaces or explicitly clears the session configuration. Custom STUN/TURN overrides must be applied before generating fresh payloads; clearing all servers blocks Internet offer/answer creation until configuration is restored. Reload restores Google STUN and discards custom endpoints and credentials. TURN credentials must be supplied locally on each device and are never added to the signaling envelope. STUN alone cannot traverse every NAT/firewall; an authenticated, reachable TURN relay may be needed. An ICE endpoint error is diagnostic until gathering or pairing actually fails, because other endpoints/candidates can still work. These changes do not alter the v1 envelope or file transfer protocol.
 
+Either ICE connection failure or aggregate peer connection failure ends the attempt and clears its payloads. Failure guidance distinguishes Strict local, STUN-only Internet, and configured TURN recovery. Internet failures link to Settings; changing servers requires a fresh offer and answer. No automatic relay service, candidate lookup or protocol fallback is added.
+
 ## JSON controls
 
 Every message has numeric `v: 1` and a whitelisted `type`. Controls are limited to 8 KiB; invalid versions, malformed JSON, invalid IDs, unsafe numeric values and unrecognized types cause safe connection teardown. Controls are also rate-limited.

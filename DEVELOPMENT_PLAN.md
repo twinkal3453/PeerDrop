@@ -22,6 +22,14 @@ The workspace was empty at initialization. Build a static React/TypeScript appli
 - Store metadata/settings in IndexedDB; never persist received contents by default.
 - No fabricated discovery, transfer history, connection state, statistics or short pairing codes.
 
+## Cross-network failure recovery — 2026-12-04
+
+- The reported generic network/firewall message matches the earlier build. The current source already passes Google STUN to Internet pairing and explains STUN-only limitations. STUN cannot guarantee cross-network connectivity; restricted NAT/firewall paths still require a reachable, user-configured authenticated TURN relay.
+- Handle native ICE connection failure immediately even before the aggregate peer connection state changes, with the existing mode/server-specific diagnostics and complete session teardown. Individual ICE endpoint errors remain nonfatal while pairing can still succeed.
+- Internet failures now link directly to Settings and close the pairing dialog. The pairing notice explains the possible TURN requirement before starting. Strict local failures retain local guidance.
+- Documented updating older cached/deployed builds, applying provider-supplied TURN details on both devices, TCP/TLS endpoints when UDP is blocked, and exchanging fresh payloads after configuration changes. No additional default servers, backend, persisted credentials or protocol changes.
+- Verified on Windows with installed Google Chrome, 2026-12-04: typecheck, ESLint, all 72 Vitest tests across six files, all seven Playwright tests (1.0 minute), production build, changed-file Prettier and whitespace checks passed. The production shell precaches 32 entries (600.96 KiB). Browser tests exercised actual same-host transfers, writer/credit/cancellation paths, Internet settings and the offline shell. ICE failure and recovery-link regressions use unit/component tests. Physical-device cross-network and live STUN/TURN connectivity were not tested.
+
 ## Google STUN default — 2026-12-03
 
 - The user explicitly requested `stun:stun.l.google.com:19302` as the Internet default, superseding the earlier no-default-ICE requirement for this endpoint only. Updated AGENTS.md to preserve that decision. Strict local remains the initial mode and always uses an empty ICE server list.

@@ -109,3 +109,36 @@ it('locks server edits during an active pairing', () => {
   expect(screen.getByLabelText('TURN password')).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Apply for this session' })).toBeDisabled();
 });
+
+it('offers Settings directly after Internet pairing fails and closes the pairing dialog', () => {
+  useApp.setState({
+    pairingOpen: true,
+    connection: 'failed',
+    connectionError: 'Connection failed. STUN alone cannot connect every pair of networks.',
+  });
+  render(
+    <MemoryRouter>
+      <ConnectionDialog />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent('STUN alone cannot connect');
+  const link = screen.getByRole('link', { name: 'Configure Internet connection' });
+  expect(link).toHaveAttribute('href', '/settings');
+  fireEvent.click(link);
+  expect(useApp.getState().pairingOpen).toBe(false);
+});
+
+it('does not direct local pairing failures to external Internet servers', () => {
+  useApp.setState({
+    settings: DEFAULT_SETTINGS,
+    connection: 'failed',
+    connectionError: 'Connection failed. Check that both devices share a network.',
+  });
+  render(
+    <MemoryRouter>
+      <ConnectionDialog />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent('both devices share a network');
+  expect(screen.queryByRole('link', { name: 'Configure Internet connection' })).toBeNull();
+});
