@@ -19,6 +19,7 @@ interface AppState {
   localPayload: string;
   localRole: 'offer' | 'answer' | null;
   connectionError: string;
+  connectionWarning: string;
   pairingOpen: boolean;
   toasts: Toast[];
   hydrate: () => Promise<void>;
@@ -41,6 +42,7 @@ export const useApp = create<AppState>((set, get) => ({
   localPayload: '',
   localRole: null,
   connectionError: '',
+  connectionWarning: '',
   pairingOpen: false,
   toasts: [],
   async hydrate() {

@@ -22,6 +22,14 @@ The workspace was empty at initialization. Build a static React/TypeScript appli
 - Store metadata/settings in IndexedDB; never persist received contents by default.
 - No fabricated discovery, transfer history, connection state, statistics or short pairing codes.
 
+## Mobile answer ICE gathering timeout — 2026-12-04
+
+- User reported ICE gathering timeout when creating the answer using default Google STUN over mobile data. The service had an independent hardcoded 15-second gather cutoff that discarded even candidates already found; the configured pairing timeout also ran during gathering. The report alone does not establish whether carrier filtering, reachability or slow gathering caused the delay.
+- Wait up to 45 seconds for full gathering. If still incomplete with candidates available, generate a fixed partial offer/answer snapshot and show a warning. No candidates at the deadline remains an error. Late candidates are not silently added to the published payload; retry uses a fresh manual exchange.
+- Internet payloads without STUN-discovered or relay candidates explain the possible network restriction and authenticated TURN/TCP/TLS recovery. Warnings remain in tab memory and clear on connection/reset. Strict local retains empty ICE configuration and no STUN-specific warning.
+- Start the configured pairing timeout after local payload generation. Add Settings guidance for 120 seconds or more during slower manual exchange. Explicit cancellation releases gather listeners/deadlines immediately even when native close emits no event, retains actual failure reasons, and prevents stale generation writes. Reset clears stale errors.
+- Verified on Windows with installed Google Chrome, 2026-12-04: typecheck, ESLint, all 86 Vitest tests across seven files, all eight Playwright tests (1.4 minutes), production build, changed-file Prettier and whitespace checks passed. The new Chrome test delayed answer gathering completion for 20 seconds and then established a native same-host DataChannel; partial snapshots and cancellation/deadline cases use service tests. Existing native transfers, file writer, credit/cancellation, Internet settings, QR and offline-shell checks also passed. The production shell precaches 32 entries (602.81 KiB). Physical mobile-data connectivity and live STUN/TURN access remain unverified.
+
 ## Cross-network failure recovery — 2026-12-04
 
 - The reported generic network/firewall message matches the earlier build. The current source already passes Google STUN to Internet pairing and explains STUN-only limitations. STUN cannot guarantee cross-network connectivity; restricted NAT/firewall paths still require a reachable, user-configured authenticated TURN relay.

@@ -178,6 +178,10 @@ export default function Settings() {
                   </option>
                 ))}
               </select>
+              <span className="small muted">
+                Starts when your offer or answer is ready. Network checks can take up to 45 seconds
+                first; choose 120 seconds or more for a slower manual exchange.
+              </span>
             </label>
           </section>
           <section className="panel settings-section">

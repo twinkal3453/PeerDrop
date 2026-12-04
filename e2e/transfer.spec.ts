@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-async function pair(sender: Page, receiver: Page) {
+async function pair(sender: Page, receiver: Page, answerTimeout = 20_000) {
   for (const page of [sender, receiver]) {
     await page.addInitScript(() => {
       const observed = window as unknown as { testPeers: RTCPeerConnection[] };
@@ -27,7 +27,7 @@ async function pair(sender: Page, receiver: Page) {
     .fill(await offer.inputValue());
   await receiver.getByRole('button', { name: 'Create answer', exact: true }).click();
   const answer = receiver.getByRole('textbox', { name: 'Connection answer', exact: true });
-  await expect(answer).not.toHaveValue('', { timeout: 20_000 });
+  await expect(answer).not.toHaveValue('', { timeout: answerTimeout });
   await sender
     .getByRole('textbox', { name: 'Paste answer', exact: true })
     .fill(await answer.inputValue());
@@ -81,6 +81,41 @@ async function pair(sender: Page, receiver: Page) {
   await sender.getByRole('button', { name: 'Let’s share files' }).click();
   await receiver.getByRole('button', { name: 'Let’s share files' }).click();
 }
+test('answer generation survives ICE completion reported after the old 15-second cutoff', async ({
+  browser,
+}) => {
+  const senderContext = await browser.newContext();
+  const receiverContext = await browser.newContext();
+  try {
+    const sender = await senderContext.newPage();
+    const receiver = await receiverContext.newPage();
+    await receiver.addInitScript(() => {
+      const NativePeer = window.RTCPeerConnection;
+      window.RTCPeerConnection = class extends NativePeer {
+        private delayedAnswer = false;
+        get iceGatheringState() {
+          return this.delayedAnswer ? 'gathering' : super.iceGatheringState;
+        }
+        async setLocalDescription(description?: RTCLocalSessionDescriptionInit) {
+          this.delayedAnswer = description?.type === 'answer';
+          await super.setLocalDescription(description);
+          if (this.delayedAnswer)
+            setTimeout(() => {
+              this.delayedAnswer = false;
+              this.dispatchEvent(new Event('icegatheringstatechange'));
+            }, 20_000);
+        }
+      };
+    });
+    // Native local-mode candidates and DataChannel; only the gathering-complete signal is delayed.
+    await pair(sender, receiver, 35_000);
+    await expect(receiver.getByRole('alert')).toHaveCount(0);
+  } finally {
+    await senderContext.close();
+    await receiverContext.close();
+  }
+});
+
 test('actual binary, multiple and empty files transfer between independent browser contexts', async ({
   browser,
 }) => {

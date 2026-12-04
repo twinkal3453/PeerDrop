@@ -22,6 +22,8 @@ The Google STUN default is ready without manual setup. Offer/answer creation sti
 
 An ICE connection failure tears down the peer/channel even if the aggregate connection state has not changed yet. Internet failure recovery opens local Settings to let the user configure their own relay; it never contacts or selects an additional service automatically. The failure link does not carry SDP, endpoint URLs or credentials.
 
+ICE gathering is bounded to 45 seconds. A timed-out gather can produce a partial payload only when browser-generated candidates exist, with a visible warning; this does not claim a working peer path. Candidate-type warnings, payloads and partial-gather status stay in session memory. No raw candidate addresses, SDP or credentials are included in warning text or persisted. Reset/failure explicitly cancels gathering and removes listeners/deadlines; stale operations cannot publish into a newer session. The separately configured pairing deadline starts after payload generation. Successful connection clears the warning; reset clears stale diagnostics.
+
 ## Local data
 
 IndexedDB stores preferences and transfer metadata, including file names, sizes, dates and peer labels. File contents and SDP are never stored there. TURN credentials exist in memory only. A browser/profile compromise can expose local metadata; clear local application data when appropriate. History can be disabled; disabling does not retroactively erase existing records.

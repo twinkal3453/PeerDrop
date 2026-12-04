@@ -20,8 +20,16 @@ import { CameraScanner } from './CameraScanner';
 import { COPY, LIMITS } from '../../config/constants';
 import { INTERNET_SETUP_HELP } from '../../services/webrtc/ice-configuration.service';
 export function ConnectionDialog() {
-  const { settings, localPayload, localRole, connection, connectionError, fingerprint, peerName } =
-    useApp();
+  const {
+    settings,
+    localPayload,
+    localRole,
+    connection,
+    connectionError,
+    connectionWarning,
+    fingerprint,
+    peerName,
+  } = useApp();
   const location = useLocation();
   const [role, setRole] = useState<'send' | 'receive'>(
     localRole === 'answer' || location.pathname === '/receive' ? 'receive' : 'send',
@@ -124,6 +132,11 @@ export function ConnectionDialog() {
               <Link className="text-button" to="/settings" onClick={close}>
                 Configure Internet connection
               </Link>
+            </div>
+          )}
+          {connectionWarning && (
+            <div className="notice small" role="status" aria-label="Connection gathering warning">
+              <p>{connectionWarning}</p>
             </div>
           )}
           {!localPayload && role === 'send' && (

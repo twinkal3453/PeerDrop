@@ -24,6 +24,8 @@ Both devices must select the same connection mode. Strict local always uses an e
 
 Either ICE connection failure or aggregate peer connection failure ends the attempt and clears its payloads. Failure guidance distinguishes Strict local, STUN-only Internet, and configured TURN recovery. Internet failures link to Settings; changing servers requires a fresh offer and answer. No automatic relay service, candidate lookup or protocol fallback is added.
 
+Local ICE gathering waits for completion up to 45 seconds. At the deadline, a nonempty set of browser-generated candidates may be serialized as a fixed partial SDP snapshot with a local warning; zero candidates at the deadline is an error. Browser gathering can continue, but candidates found after the snapshot are not shared or trickled. A completed gather or partial snapshot without `srflx` or `relay` candidates produces an Internet warning rather than implying server reachability. The configured pairing timer begins only after local payload generation. Disconnect/failure explicitly cancels pending gathering and clears listeners/timers without depending on a native close event. These timing/diagnostic changes preserve the v1 envelope; connection success still requires an open DataChannel.
+
 ## JSON controls
 
 Every message has numeric `v: 1` and a whitelisted `type`. Controls are limited to 8 KiB; invalid versions, malformed JSON, invalid IDs, unsafe numeric values and unrecognized types cause safe connection teardown. Controls are also rate-limited.

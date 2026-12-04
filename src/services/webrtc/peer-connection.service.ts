@@ -8,6 +8,9 @@ import {
 import { useApp } from '../../store/app-store';
 import { errorMessage } from '../../utils/format';
 import { connectionIceServers, hasTurnServer } from './ice-configuration.service';
+
+const ICE_GATHERING_TIMEOUT_MS = 45_000;
+
 export class PeerConnectionService {
   pc?: RTCPeerConnection;
   channel?: RTCDataChannel;
@@ -17,6 +20,7 @@ export class PeerConnectionService {
   private generation = 0;
   private networkHelp = '';
   private iceError = '';
+  private cancelGathering?: (reason?: Error) => void;
   onChannel?: (channel: RTCDataChannel) => void;
   onDisconnect?: () => void;
   private state(patch: Partial<ReturnType<typeof useApp.getState>>) {
@@ -70,8 +74,14 @@ export class PeerConnectionService {
       if (pc.iceConnectionState === 'failed') this.fail(this.failureMessage('Connection failed.'));
     };
     pc.ondatachannel = (e) => this.attachChannel(e.channel);
+    return pc;
+  }
+  private startPairingTimer(pc: RTCPeerConnection, settings: Settings) {
+    clearTimeout(this.timer);
+    if (this.pc !== pc || this.channel?.readyState === 'open') return;
     this.timer = setTimeout(
       () =>
+        this.pc === pc &&
         this.fail(
           this.failureMessage(
             'Pairing timed out. Exchange both payloads before the pairing timeout, or increase it in Settings.',
@@ -79,7 +89,6 @@ export class PeerConnectionService {
         ),
       settings.connectionTimeout * 1000,
     );
-    return pc;
   }
   private failureMessage(reason: string) {
     return [reason, this.iceError, this.networkHelp].filter(Boolean).join(' ');
@@ -100,7 +109,7 @@ export class PeerConnectionService {
     channel.onopen = () => {
       if (this.channel !== channel) return;
       clearTimeout(this.timer);
-      this.state({ connection: 'connected', connectionError: '' });
+      this.state({ connection: 'connected', connectionError: '', connectionWarning: '' });
       this.onChannel?.(channel);
       const pc = this.pc;
       void this.updateFingerprint(pc);
@@ -116,35 +125,68 @@ export class PeerConnectionService {
         this.fail('The data channel encountered a network error. Reconnect to retry.');
     };
   }
-  private async gather(pc: RTCPeerConnection, description: RTCSessionDescriptionInit) {
+  private async gather(
+    pc: RTCPeerConnection,
+    description: RTCSessionDescriptionInit,
+    mode: Settings['mode'],
+  ) {
     await pc.setLocalDescription(description);
-    if (pc.iceGatheringState === 'complete') return;
-    await new Promise<void>((resolve, reject) => {
+    if (this.pc !== pc) throw new Error('Connection was cancelled.');
+    const snapshot = (partial = false) => {
+      const sdp = pc.localDescription?.sdp ?? '';
+      const candidates = sdp.match(/^a=candidate:.*\btyp (?:host|srflx|prflx|relay)\b.*$/gim) ?? [];
+      if (partial && !candidates.length)
+        throw new Error(
+          this.failureMessage(
+            'No connection addresses were gathered within 45 seconds. Check browser WebRTC access and whether this network can reach your STUN/TURN servers.',
+          ),
+        );
+      const warning = [
+        partial
+          ? 'Some network checks did not finish within 45 seconds. This payload uses only the addresses found so far; late addresses will not be shared. If pairing fails, check your server settings and create a fresh connection.'
+          : '',
+        mode === 'internet' &&
+        !candidates.some((candidate) => /\btyp (?:srflx|relay)\b/i.test(candidate))
+          ? 'No STUN-discovered address or TURN relay was found. Your network may block STUN. Pairing across different networks may need authenticated TURN; use your provider’s TCP/TLS endpoint if UDP is blocked.'
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      this.state({ connectionWarning: warning });
+      return sdp;
+    };
+    if (pc.iceGatheringState === 'complete') return snapshot();
+    return new Promise<string>((resolve, reject) => {
       const cleanup = () => {
         clearTimeout(timer);
         pc.removeEventListener('icegatheringstatechange', check);
         pc.removeEventListener('connectionstatechange', closed);
+        if (this.cancelGathering === cancel) this.cancelGathering = undefined;
+      };
+      const finish = (partial = false) => {
+        cleanup();
+        try {
+          resolve(snapshot(partial));
+        } catch (error) {
+          reject(error);
+        }
+      };
+      const cancel = (reason = new Error('Connection was cancelled.')) => {
+        cleanup();
+        reject(reason);
       };
       const check = () => {
-        if (pc.iceGatheringState === 'complete') {
-          cleanup();
-          resolve();
-        }
+        if (this.pc !== pc || pc.connectionState === 'closed') cancel();
+        else if (pc.iceGatheringState === 'complete') finish();
       };
       const closed = () => {
-        if (pc.connectionState === 'closed') {
-          cleanup();
-          reject(new Error('Connection was cancelled.'));
-        }
+        if (pc.connectionState === 'closed') cancel();
       };
       const timer = setTimeout(() => {
-        cleanup();
-        reject(
-          new Error(
-            this.failureMessage('ICE gathering timed out. Check your configured ICE servers.'),
-          ),
-        );
-      }, 15_000);
+        if (this.pc !== pc || pc.connectionState === 'closed') cancel();
+        else finish(pc.iceGatheringState !== 'complete');
+      }, ICE_GATHERING_TIMEOUT_MS);
+      this.cancelGathering = cancel;
       pc.addEventListener('icegatheringstatechange', check);
       pc.addEventListener('connectionstatechange', closed);
       check();
@@ -157,10 +199,12 @@ export class PeerConnectionService {
       generation = this.generation;
       this.session = crypto.randomUUID();
       this.attachChannel(pc.createDataChannel('peerdrop-v1', { ordered: true }));
-      await this.gather(pc, await pc.createOffer());
-      const payload = await this.payload('offer', settings);
+      const sdp = await this.gather(pc, await pc.createOffer(), settings.mode);
+      if (generation !== this.generation) return;
+      const payload = await this.payload('offer', settings, sdp);
       if (generation !== this.generation) return;
       this.state({ localPayload: payload, localRole: 'offer', connection: 'waiting' });
+      this.startPairingTimer(pc, settings);
     } catch (error) {
       if (generation === this.generation) this.fail(errorMessage(error));
       throw error;
@@ -181,10 +225,12 @@ export class PeerConnectionService {
       this.session = payload.session;
       this.state({ peerName: payload.name });
       await pc.setRemoteDescription({ type: 'offer', sdp: payload.sdp });
-      await this.gather(pc, await pc.createAnswer());
-      const answer = await this.payload('answer', settings);
+      const sdp = await this.gather(pc, await pc.createAnswer(), settings.mode);
+      if (generation !== this.generation) return;
+      const answer = await this.payload('answer', settings, sdp);
       if (generation !== this.generation) return;
       this.state({ localPayload: answer, localRole: 'answer', connection: 'waiting' });
+      this.startPairingTimer(pc, settings);
     } catch (error) {
       if (generation === this.generation) this.fail(errorMessage(error));
       throw error;
@@ -218,11 +264,11 @@ export class PeerConnectionService {
         this.state({ fingerprint: 'Unavailable. Open on HTTPS or localhost to verify.' });
     }
   }
-  private payload(type: ConnectionPayload['type'], settings: Settings) {
+  private payload(type: ConnectionPayload['type'], settings: Settings, sdp: string) {
     return encodePayload({
       v: 1,
       type,
-      sdp: this.pc!.localDescription!.sdp,
+      sdp,
       name: settings.deviceName,
       session: this.session,
       created: Date.now(),
@@ -261,12 +307,14 @@ export class PeerConnectionService {
     }
   }
   fail(message: string) {
+    this.cancelGathering?.(new Error(message));
     this.disconnect(false);
     this.state({ connection: 'failed', connectionError: message });
     this.onDisconnect?.();
   }
   disconnect(notify = true) {
     this.generation++;
+    this.cancelGathering?.();
     clearTimeout(this.timer);
     clearInterval(this.statsTimer);
     if (this.channel) {
@@ -286,6 +334,8 @@ export class PeerConnectionService {
     this.channel = undefined;
     this.state({
       connection: 'idle',
+      connectionError: '',
+      connectionWarning: '',
       localPayload: '',
       localRole: null,
       peerName: '',

@@ -18,6 +18,7 @@ beforeEach(() => {
     settings: { ...DEFAULT_SETTINGS, mode: 'internet' },
     connection: 'idle',
     connectionError: '',
+    connectionWarning: '',
     localPayload: '',
     localRole: null,
   });
@@ -141,4 +142,25 @@ it('does not direct local pairing failures to external Internet servers', () => 
   );
   expect(screen.getByRole('alert')).toHaveTextContent('both devices share a network');
   expect(screen.queryByRole('link', { name: 'Configure Internet connection' })).toBeNull();
+});
+
+it('shows gathering warnings beside a generated answer without reporting a failed connection', () => {
+  useApp.setState({
+    connection: 'waiting',
+    localRole: 'answer',
+    localPayload: 'PD1.test-answer',
+    connectionWarning:
+      'No STUN-discovered address or TURN relay was found. Your network may block STUN.',
+  });
+  render(
+    <MemoryRouter>
+      <ConnectionDialog />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole('status', { name: 'Connection gathering warning' })).toHaveTextContent(
+    'No STUN-discovered address or TURN relay',
+  );
+  expect(screen.getByRole('textbox', { name: 'Connection answer' })).toHaveValue('PD1.test-answer');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Start a fresh connection' })).toBeEnabled();
 });
