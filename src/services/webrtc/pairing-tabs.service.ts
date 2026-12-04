@@ -45,7 +45,7 @@ export function forwardPairingAnswer(input: string, signal?: AbortSignal): Promi
   const channel = openChannel();
   if (!channel) return Promise.resolve(false);
   return new Promise((resolve) => {
-    const requestId = crypto.randomUUID();
+    const requestId = randomUUID();
     const finish = (accepted: boolean) => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
@@ -67,3 +67,4 @@ export function forwardPairingAnswer(input: string, signal?: AbortSignal): Promi
     }
   });
 }
+import { randomUUID } from '../../utils/uuid';

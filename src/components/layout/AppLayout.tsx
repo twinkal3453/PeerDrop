@@ -9,7 +9,6 @@ import {
   ChevronDown,
   CircleHelp,
   Download,
-  Globe2,
   History,
   LayoutDashboard,
   Link2,
@@ -168,9 +167,8 @@ export function AppLayout() {
             >
               <Menu size={22} />
             </button>
-            <span className={`mode-pill ${settings.mode === 'internet' ? 'mode-internet' : ''}`}>
-              {settings.mode === 'local' ? <Wifi size={14} /> : <Globe2 size={14} />}{' '}
-              {settings.mode === 'local' ? 'Local network' : 'Internet mode'}
+            <span className="mode-pill">
+              <Wifi size={14} /> Local network
               <span className="mode-dot" />
             </span>
             <span className="topbar-caption">A direct connection. A simpler way.</span>
@@ -318,8 +316,9 @@ export function AppLayout() {
               <section>
                 <h3>Make the introduction.</h3>
                 <p>
-                  The sender generates an offer. The receiver scans or pastes it, creates an answer,
-                  and shares it back. Paste the answer on the sender.
+                  Start the local helper on the sender, open its localhost URL and select files.
+                  Generate a pairing QR. The receiver scans it once; pairing completes
+                  automatically. Without the helper, use the manual offer and answer fallback.
                 </p>
               </section>
             </div>

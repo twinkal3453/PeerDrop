@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { DEFAULT_SETTINGS } from '../config/constants';
+import { randomUUID } from '../utils/uuid';
+import type { LocalPairingState } from '../services/webrtc/local-pairing.service';
 import { storage } from '../services/storage/indexed-db.service';
 import type {
   ConnectionStatus,
@@ -28,6 +30,7 @@ interface AppState {
   connectionWarning: string;
   pairingOpen: boolean;
   pairingInvitation?: PairingInvitation;
+  localPairing: LocalPairingState;
   toasts: Toast[];
   hydrate: () => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => void;
@@ -51,12 +54,13 @@ export const useApp = create<AppState>((set, get) => ({
   connectionError: '',
   connectionWarning: '',
   pairingOpen: false,
+  localPairing: { link: '', origins: [], expires: 0, status: 'idle' },
   toasts: [],
   async hydrate() {
     try {
       const [settings, history] = await Promise.all([storage.settings(), storage.history()]);
       set({
-        settings: { ...DEFAULT_SETTINGS, ...settings },
+        settings: { ...DEFAULT_SETTINGS, ...settings, mode: 'local' },
         history: history.sort((a, b) => b.updatedAt - a.updatedAt),
         hydrated: true,
       });
@@ -69,7 +73,7 @@ export const useApp = create<AppState>((set, get) => ({
     }
   },
   updateSettings(patch) {
-    const settings = { ...get().settings, ...patch };
+    const settings = { ...get().settings, ...patch, mode: 'local' as const };
     set({ settings });
     void storage
       .saveSettings(settings)
@@ -93,7 +97,7 @@ export const useApp = create<AppState>((set, get) => ({
       .catch(() => get().toast('Could not save transfer history.', 'error'));
   },
   toast(message, kind = 'info') {
-    const id = crypto.randomUUID();
+    const id = randomUUID();
     set((s) => ({ toasts: [...s.toasts.slice(-3), { id, message, kind }] }));
     setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 6000);
   },

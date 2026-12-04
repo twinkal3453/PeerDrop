@@ -6,6 +6,7 @@
 npm run typecheck
 npm run lint
 npm run test
+npm run test:helper
 npm run build
 npm run test:e2e
 npm audit
@@ -17,25 +18,13 @@ Playwright uses Google Chrome installed on the host. To use a Playwright-managed
 
 Browser screenshots/traces are generated under ignored `test-results/` and `playwright-report/`. Do not commit SDP or real private files in test artifacts. The production build creates the service worker; dev mode does not enable offline caching.
 
-Internet setup regression tests cover the Google STUN default on offer and answer creation, explicitly cleared configuration, URL/credential validation, preserving valid configuration after invalid edits, local-mode isolation, and generic ICE/authentication diagnostics. Component and Chrome tests cover default-filled fields, pairing enabled without manually applying settings, clearing and restoring defaults, the setup link after clearing, route changes, locked edits, masked passwords, mobile overflow, and restoring Google STUN while clearing custom credentials on reload. The Chrome setup test checks that IndexedDB preferences and local storage contain neither custom endpoints nor credentials. It inspects configuration without starting ICE gathering; it does not verify a live Google STUN/TURN connection or connectivity between different networks. Existing local-mode transfer tests still exercise native WebRTC with no external ICE servers.
+Service lifecycle tests also verify that reset during helper detection/session creation cannot resurrect a QR, and a cancelled answer continuation cannot delete a newer session. Local-only tests verify empty ICE configuration on both offer/answer creation even with legacy Internet settings, preference normalization, removed Internet controls, rejected Internet links, ICE failure cleanup, 45-second gathering deadlines, nonempty partial snapshots, no-candidate failure, cancellation and stale-generation protection. Manual pairing tests still verify bounded payload/link wrapping, decompression limits, explicit review and same-device BroadcastChannel handoff.
 
-## Internet setup and troubleshooting
+Node helper tests use a temporary app root and real HTTP: private-address filtering, static security headers, Host/Origin checks, sender/receiver token separation, one claim/one answer, unauthorized mutations, deletion/expiry, concurrent session caps, bounded payloads and rejection of file uploads/filesystem access. No external service is contacted.
 
-1. On both devices, select Settings → Internet. Google STUN (`stun:stun.l.google.com:19302`) is ready automatically, with no username, password or manual Apply step.
-2. To use custom servers, enter endpoint URLs (one per line) and any TURN username/password, then choose **Apply for this session**. Obtain these details from your own server or provider. Use advanced JSON for multiple server entries with different credentials.
-3. Keep both tabs open. Generate a new offer, send it to the receiver, create an answer, and return that answer to the sender before the pairing timeout. Increase the timeout in Settings if manual exchange needs more time.
-4. If STUN-only pairing fails across mobile data, carrier NAT or restrictive Wi-Fi, configure an authenticated TURN server reachable from both devices. Use the TCP/TLS endpoints supplied by your provider if UDP is blocked. A syntactically valid configuration does not prove server reachability.
-5. A full page reload/reopen restores Google STUN and clears custom endpoints and credentials for privacy. Reapply custom details if needed. **Use default Google STUN** also restores the default; **Clear session servers** removes all endpoints until you restore or apply a configuration.
-6. After an Internet failure, **Configure Internet connection** should open Settings and close the pairing dialog. Local failures should keep local-network guidance. Unit tests also exercise ICE failure before the aggregate peer connection state changes, teardown, and TURN-specific guidance.
-7. If a device shows the older generic network/firewall error, ensure the latest `dist/` has been deployed and accept the PWA update on both devices after transfers finish. Reopen/reload, reapply custom TURN details, and exchange fresh payloads. Updating app code does not remove the need for a working network path.
-8. Slow offer/answer gathering may run for up to 45 seconds. At that limit, gathered candidates should remain available in a partial payload with a warning; no candidates should yield an actionable error. An Internet payload with no STUN-discovered address or relay should explain the possible network restriction. A generated payload alone is not evidence of cross-network connectivity.
-9. Set pairing timeout to 120 seconds or more on both devices for slow manual exchange. That timer starts after each local payload is ready; it does not change the 45-second gathering limit. Reset must immediately cancel pending gathering, clear warnings/errors, and prevent an earlier operation from changing the next attempt.
+Chrome local-helper tests run against a production dist build on port 4176. Independent contexts decode the actual generated short QR, navigate the receiver to the computer's private LAN-IP HTTP origin, automatically complete native offer/answer exchange, offer only the selected file IDs, wait for explicit approval, download binary bytes, compare SHA-256 and require acknowledged sender completion. A later selection stays queued. Both peers' native configurations must have empty ICE lists; full certificate fingerprints must match even on insecure-context HTTP. Pairing tokens/SDP must not persist; requests stay on helper origins and fragments stay out of HTTP URLs. Replay and reset invalidate the QR. Native camera capture is not exercised.
 
-Fake-timer service tests cover delayed gathering, partial offer/answer snapshots, late-candidate exclusion, host-only and relay warnings, zero-candidate deadlines, the full post-generation pairing timeout, immediate cancellation without native close events, and failure/new-session races. A Chrome regression deliberately delays the receiver's gathering-complete signal for 20 seconds while keeping native local-mode candidates and the DataChannel. That test covers the former 15-second cutoff; it does not simulate a carrier network or contact STUN/TURN.
-
-Pairing-link unit/component tests cover offer/answer wrapping, subdirectory/hash routing, omitting hosting query parameters, unchanged raw input, size/expiry/type/mode validation, malformed/unsafe links, QR payload fallback, explicit invitation review and mode choice, active-session protection, and same-origin answer handoff without auto-applying SDP. Tab-channel tests cover unavailable APIs, correlation, malformed messages, cancellation, timeout and late-result cleanup.
-
-Chrome pairing-link tests decode an actual generated QR, open its offer link in a separate browser context, check explicit acceptance and mobile overflow, then open the answer link in a new tab in the sender's original context. The original tab must review/apply the answer. A native same-host DataChannel then transfers a binary file after receiver approval and validates SHA-256 and acknowledged completion. Static HTTP requests must not carry the fragment payload; IndexedDB/preferences/localStorage must not contain the imported offer/answer. A separate Internet invitation test verifies that opening the link and explicitly selecting Internet mode do not construct RTCPeerConnection until the user accepts. Physical camera scanning, browser-profile/tab suspension behavior and different-network connectivity still need manual testing.
+The browser suite also retains manual two-way QR-link pairing, file writer/credit/cancellation checks, delayed native gathering, responsive layouts and offline static PWA checks. The mDNS-disabling test flag is for predictable same-host candidates only. LAN-IP access from two contexts on one computer is not evidence of two physical devices or mobile hardware connectivity. Leave physical checks unchecked until performed.
 
 ## Physical-device checklist
 
@@ -45,8 +34,10 @@ These scenarios require devices, permissions and networks beyond same-host autom
 - [ ] Laptop → Android Chrome and laptop → iOS Safari.
 - [ ] Mobile → mobile on the same network.
 - [ ] Wi-Fi client isolation/firewall failure yields actionable reconnect guidance.
-- [ ] Internet mode using reachable user-owned STUN and TURN; verify actual selected Direct/Relayed type.
-- [ ] Camera permission granted/denied; rear camera scan of offer and answer; oversized QR fallback.
+- [ ] One-scan local-helper QR on laptop → Android/iOS; correct adapter and private firewall permission.
+- [ ] Trusted HTTPS helper certificate on both devices; default HTTP limits are explained.
+- [ ] Receiver system camera and HTTPS in-app scanner navigate to the local helper; one claim only.
+- [ ] Camera permission granted/denied; rear camera scan of local QR and manual offer/answer; oversized manual QR fallback.
 - [ ] Clipboard denied/unavailable; full manual paste and connection file exchange.
 - [ ] Installed/cached PWA opens offline; pairing still uses a reachable local network.
 - [ ] Multiple files, empty files, duplicate names, uncommon MIME types and directory selection.

@@ -53,6 +53,6 @@ it('calculates the fingerprint once the answer commits, even if the channel open
     mode: 'local',
   });
   await service.applyAnswer(answer);
-  expect(useApp.getState().fingerprint).toMatch(/^[a-f0-9]{4}( [a-f0-9]{4}){5}$/);
+  expect(useApp.getState().fingerprint).toMatch(/^[a-f0-9 ]+ \/ [a-f0-9 ]+$/);
   expect(useApp.getState().connection).toBe('connected');
 });

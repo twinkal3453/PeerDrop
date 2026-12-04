@@ -270,14 +270,12 @@ export default function Dashboard() {
           </div>
           <h3>{settings.deviceName}</h3>
           <p className="device-subtitle">
-            This device <span>·</span> {settings.mode === 'local' ? 'Local mode' : 'Internet mode'}
+            This device <span>·</span> Local network
           </p>
           <div className="connection-detail">
             <span>
               <Wifi size={15} />
-              {settings.mode === 'local'
-                ? 'Same network, closer together'
-                : 'Your configured ICE servers'}
+              Same network, closer together
             </span>
             <span>
               <ShieldCheck size={15} />

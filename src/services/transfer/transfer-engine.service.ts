@@ -1,4 +1,5 @@
 import { LIMITS } from '../../config/constants';
+import { randomUUID } from '../../utils/uuid';
 import { useApp } from '../../store/app-store';
 import type { Transfer, WritableFile } from '../../types';
 import { errorMessage, uniqueFilename } from '../../utils/format';
@@ -42,6 +43,7 @@ export class TransferEngine {
   private messageWindow = { at: Date.now(), count: 0 };
   private maxMessage = 65536;
   private started = false;
+  private startScope?: Set<string>;
   private ignored = new Set<string>();
   constructor(private onFatal: (message: string) => void) {}
   attach(channel: RTCDataChannel, maxMessageSize?: number) {
@@ -111,7 +113,7 @@ export class TransferEngine {
     for (const file of files) {
       const now = Date.now();
       state.addTransfer({
-        id: crypto.randomUUID(),
+        id: randomUUID(),
         name: file.name.slice(0, 255),
         size: file.size,
         mime: file.type.slice(0, 200),
@@ -126,10 +128,11 @@ export class TransferEngine {
       });
     }
   }
-  start() {
+  start(ids?: string[]) {
     if (!this.channel || this.channel.readyState !== 'open')
       throw new Error('Connect a device before starting the transfer.');
     this.started = true;
+    this.startScope = ids ? new Set(ids) : undefined;
     void this.processQueue();
   }
   private wait(id: string, type: 'FILE_ACCEPT' | 'FILE_ACK', signal: AbortSignal) {
@@ -196,7 +199,13 @@ export class TransferEngine {
       while (generation === this.generation && this.channel?.readyState === 'open') {
         const transfer = useApp
           .getState()
-          .transfers.find((t) => t.direction === 'sent' && t.status === 'queued' && t.file);
+          .transfers.find(
+            (t) =>
+              t.direction === 'sent' &&
+              t.status === 'queued' &&
+              t.file &&
+              (!this.startScope || this.startScope.has(t.id)),
+          );
         if (!transfer?.file) break;
         const controller = new AbortController();
         this.outgoing.set(transfer.id, controller);

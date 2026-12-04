@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Globe2, Heart, Link2, LockKeyhole, ShieldCheck, Wifi } from 'lucide-react';
+import { Monitor, Heart, Link2, LockKeyhole, ShieldCheck, Wifi } from 'lucide-react';
 import { COPY } from '../config/constants';
 export default function About() {
   return (
@@ -18,7 +18,8 @@ export default function About() {
         <h2>Meet PeerDrop.</h2>
         <p>
           A quiet little place for your files to find their way.
-          <br />A frontend-only, open-browser experience built around a direct connection.
+          <br />
+          Same-network browser sharing with an optional sender-run local helper.
         </p>
         <Link to="/send" className="button button-primary">
           Share your first file
@@ -37,9 +38,9 @@ export default function About() {
           <Link2 size={27} />
           <h3>A real introduction.</h3>
           <p>
-            You exchange a complete SDP offer and answer by QR, text or file. No discovery server,
-            short-code lookup, or signaling service. Compare fingerprints over a trusted channel to
-            verify identity.
+            With the sender’s local helper, scan one QR and the devices exchange pairing messages
+            automatically on your LAN. Manual offer and answer exchange remains available without
+            the helper. Compare certificate fingerprints to verify the connection.
           </p>
         </section>
         <section className="panel about-card">
@@ -48,12 +49,13 @@ export default function About() {
           <p>{COPY.localHelp} Strict local mode uses no STUN or TURN servers.</p>
         </section>
         <section className="panel about-card">
-          <Globe2 size={27} />
-          <h3>A little further, your way.</h3>
+          <Monitor size={27} />
+          <h3>One scan, on your network.</h3>
           <p>
-            Internet mode includes Google STUN by default. You can configure your own STUN or TURN
-            servers in Settings. TURN can relay encrypted traffic when a direct connection is
-            blocked. Connection statistics show direct or relayed when available.
+            The helper runs on the sender’s computer and keeps temporary pairing messages in memory.
+            Files travel directly over WebRTC. There is no Internet mode, cloud signaling or file
+            upload. Use the HTTP helper only on a trusted LAN; trusted HTTPS certificates are also
+            supported.
           </p>
         </section>
       </div>

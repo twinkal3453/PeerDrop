@@ -7,7 +7,7 @@ import {
 } from './signaling.service';
 import { useApp } from '../../store/app-store';
 import { errorMessage } from '../../utils/format';
-import { connectionIceServers, hasTurnServer } from './ice-configuration.service';
+import { randomUUID } from '../../utils/uuid';
 import { unwrapPairingInput } from './pairing-links.service';
 import { forwardPairingAnswer, listenForPairingAnswers } from './pairing-tabs.service';
 
@@ -21,42 +21,24 @@ export class PeerConnectionService {
   private statsTimer?: ReturnType<typeof setInterval>;
   private generation = 0;
   private networkHelp = '';
-  private iceError = '';
   private cancelGathering?: (reason?: Error) => void;
   private stopAnswerInbox?: () => void;
-  private mode?: Settings['mode'];
   onChannel?: (channel: RTCDataChannel) => void;
   onDisconnect?: () => void;
   private state(patch: Partial<ReturnType<typeof useApp.getState>>) {
     useApp.setState(patch);
   }
-  private create(settings: Settings, servers: RTCIceServer[]) {
-    const iceServers = connectionIceServers(settings.mode, servers);
+  private create() {
     this.disconnect(false);
     if (!globalThis.RTCPeerConnection)
       throw new Error(
         'WebRTC is unavailable. Use a current Chrome, Edge, Firefox or Safari browser.',
       );
-    const pc = new RTCPeerConnection({ iceServers });
+    const pc = new RTCPeerConnection({ iceServers: [] });
     this.pc = pc;
-    this.mode = settings.mode;
-    this.iceError = '';
     this.networkHelp =
-      settings.mode === 'local'
-        ? 'Check that both devices share a network and that the firewall allows peer connections.'
-        : hasTurnServer(iceServers)
-          ? 'Check the TURN server address, credentials and firewall on both devices. Keep both tabs open and exchange a fresh offer and answer.'
-          : 'STUN alone cannot connect every pair of networks. Add an authenticated TURN server in Settings on both devices, then exchange a fresh offer and answer.';
+      'Keep both devices on the same network. Check the firewall, VPN and Wi-Fi client isolation, then create a fresh connection.';
     this.state({ connection: 'gathering', connectionError: '', fingerprint: '', localPayload: '' });
-    pc.onicecandidateerror = (event) => {
-      if (this.pc !== pc) return;
-      // One endpoint/address can fail while another succeeds. Report only if pairing fails.
-      if ([401, 403, 438].includes(event.errorCode))
-        this.iceError =
-          'The ICE server rejected authentication. Check the TURN username and password.';
-      else if (event.errorCode === 701 && !this.iceError)
-        this.iceError = 'An ICE server could not be reached. Check its address and network access.';
-    };
     pc.onconnectionstatechange = () => {
       if (this.pc !== pc) return;
       if (pc.connectionState === 'failed') this.fail(this.failureMessage('Connection failed.'));
@@ -89,14 +71,14 @@ export class PeerConnectionService {
         this.pc === pc &&
         this.fail(
           this.failureMessage(
-            'Pairing timed out. Exchange both payloads before the pairing timeout, or increase it in Settings.',
+            'Pairing timed out. Create a fresh QR or increase the pairing timeout in Settings.',
           ),
         ),
       settings.connectionTimeout * 1000,
     );
   }
   private failureMessage(reason: string) {
-    return [reason, this.iceError, this.networkHelp].filter(Boolean).join(' ');
+    return [reason, this.networkHelp].filter(Boolean).join(' ');
   }
   private attachChannel(channel: RTCDataChannel) {
     if (
@@ -137,11 +119,7 @@ export class PeerConnectionService {
         this.fail('The data channel encountered a network error. Reconnect to retry.');
     };
   }
-  private async gather(
-    pc: RTCPeerConnection,
-    description: RTCSessionDescriptionInit,
-    mode: Settings['mode'],
-  ) {
+  private async gather(pc: RTCPeerConnection, description: RTCSessionDescriptionInit) {
     await pc.setLocalDescription(description);
     if (this.pc !== pc) throw new Error('Connection was cancelled.');
     const snapshot = (partial = false) => {
@@ -150,16 +128,12 @@ export class PeerConnectionService {
       if (partial && !candidates.length)
         throw new Error(
           this.failureMessage(
-            'No connection addresses were gathered within 45 seconds. Check browser WebRTC access and whether this network can reach your STUN/TURN servers.',
+            'No local connection addresses were gathered within 45 seconds. Check browser WebRTC access and your network adapter.',
           ),
         );
       const warning = [
         partial
-          ? 'Some network checks did not finish within 45 seconds. This payload uses only the addresses found so far; late addresses will not be shared. If pairing fails, check your server settings and create a fresh connection.'
-          : '',
-        mode === 'internet' &&
-        !candidates.some((candidate) => /\btyp (?:srflx|relay)\b/i.test(candidate))
-          ? 'No STUN-discovered address or TURN relay was found. Your network may block STUN. Pairing across different networks may need authenticated TURN; use your provider’s TCP/TLS endpoint if UDP is blocked.'
+          ? 'Local address gathering did not finish within 45 seconds. Only the addresses found so far are included. If pairing fails, check your local network and create a fresh connection.'
           : '',
       ]
         .filter(Boolean)
@@ -204,14 +178,14 @@ export class PeerConnectionService {
       check();
     });
   }
-  async offer(settings: Settings, servers: RTCIceServer[]) {
+  async offer(settings: Settings) {
     let generation = this.generation;
     try {
-      const pc = this.create(settings, servers);
+      const pc = this.create();
       generation = this.generation;
-      this.session = crypto.randomUUID();
+      this.session = randomUUID();
       this.attachChannel(pc.createDataChannel('peerdrop-v1', { ordered: true }));
-      const sdp = await this.gather(pc, await pc.createOffer(), settings.mode);
+      const sdp = await this.gather(pc, await pc.createOffer());
       if (generation !== this.generation) return;
       const payload = await this.payload('offer', settings, sdp);
       if (generation !== this.generation) return;
@@ -228,22 +202,18 @@ export class PeerConnectionService {
       throw error;
     }
   }
-  async receive(input: string, settings: Settings, servers: RTCIceServer[]) {
+  async receive(input: string, settings: Settings) {
     const payload = await decodePayload(input);
     if (payload.type !== 'offer')
       throw new Error('The receiving device needs an offer. Paste the sender’s offer here.');
-    if (payload.mode !== settings.mode)
-      throw new Error(
-        `Both devices must use the same mode. Select ${payload.mode === 'local' ? 'Strict local' : 'Internet'} in Settings.`,
-      );
     let generation = this.generation;
     try {
-      const pc = this.create(settings, servers);
+      const pc = this.create();
       generation = this.generation;
       this.session = payload.session;
       this.state({ peerName: payload.name });
       await pc.setRemoteDescription({ type: 'offer', sdp: payload.sdp });
-      const sdp = await this.gather(pc, await pc.createAnswer(), settings.mode);
+      const sdp = await this.gather(pc, await pc.createAnswer());
       if (generation !== this.generation) return;
       const answer = await this.payload('answer', settings, sdp);
       if (generation !== this.generation) return;
@@ -262,10 +232,6 @@ export class PeerConnectionService {
       );
     if (!this.pc || this.pc.signalingState !== 'have-local-offer')
       throw new Error('Create a fresh offer before applying an answer.');
-    if (this.mode && payload.mode !== this.mode)
-      throw new Error(
-        'This answer uses a different connection mode. Exchange a fresh offer and answer.',
-      );
     this.state({ connection: 'connecting', peerName: payload.name });
     // The channel can open before setRemoteDescription resolves on a fast local connection.
     // Set the pending state first so the open event remains the final authority.
@@ -277,8 +243,7 @@ export class PeerConnectionService {
     return (
       payload.type === 'answer' &&
       payload.session === this.session &&
-      this.pc?.signalingState === 'have-local-offer' &&
-      (!this.mode || payload.mode === this.mode)
+      this.pc?.signalingState === 'have-local-offer'
     );
   }
   private stageInvitation(payload: ConnectionPayload, input: string) {
@@ -286,6 +251,7 @@ export class PeerConnectionService {
     if (
       payload.type === 'offer' &&
       (['gathering', 'waiting', 'connecting', 'connected'].includes(state.connection) ||
+        ['preparing', 'waiting', 'joining'].includes(state.localPairing.status) ||
         state.transfers.some((transfer) => ['offered', 'transferring'].includes(transfer.status)))
     )
       throw new Error('Finish or reset your current connection before opening another offer.');
@@ -317,17 +283,6 @@ export class PeerConnectionService {
     this.stageInvitation(payload, raw);
     return 'review';
   }
-  useInvitationMode() {
-    const state = useApp.getState();
-    const invitation = state.pairingInvitation;
-    if (
-      !invitation ||
-      invitation.type !== 'offer' ||
-      ['gathering', 'waiting', 'connecting', 'connected'].includes(state.connection)
-    )
-      throw new Error('Reset pairing before changing connection mode.');
-    state.updateSettings({ mode: invitation.mode });
-  }
   private async updateFingerprint(pc = this.pc) {
     if (!pc?.localDescription?.sdp || !pc.remoteDescription?.sdp) return;
     try {
@@ -349,7 +304,7 @@ export class PeerConnectionService {
       name: settings.deviceName,
       session: this.session,
       created: Date.now(),
-      mode: settings.mode,
+      mode: 'local',
     });
   }
   private async updateStats() {
@@ -370,13 +325,8 @@ export class PeerConnectionService {
       const pair = selected as
         (RTCStats & { localCandidateId: string; remoteCandidateId: string }) | undefined;
       if (pair && this.pc === pc) {
-        const local = report.get(pair.localCandidateId);
-        const remote = report.get(pair.remoteCandidateId);
         this.state({
-          connectionType:
-            local?.candidateType === 'relay' || remote?.candidateType === 'relay'
-              ? 'Relayed (TURN)'
-              : 'Direct',
+          connectionType: 'Direct · local network',
         });
       }
     } catch {
@@ -394,7 +344,6 @@ export class PeerConnectionService {
     this.cancelGathering?.();
     this.stopAnswerInbox?.();
     this.stopAnswerInbox = undefined;
-    this.mode = undefined;
     clearTimeout(this.timer);
     clearInterval(this.statsTimer);
     if (this.channel) {

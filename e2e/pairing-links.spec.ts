@@ -108,7 +108,7 @@ test('QR links open the receiver and return an answer to the original sender tab
       await expect(page.getByRole('heading', { name: 'You’re connected.' })).toBeVisible({
         timeout: 30_000,
       });
-    await expect(sender.locator('.fingerprint code')).toHaveText(/^[a-f0-9]{4}( [a-f0-9]{4}){5}$/);
+    await expect(sender.locator('.fingerprint code')).toHaveText(/^[a-f0-9 ]+ \/ [a-f0-9 ]+$/);
     await expect(receiver.locator('.fingerprint code')).toHaveText(
       (await sender.locator('.fingerprint code').textContent())!,
     );
@@ -166,7 +166,7 @@ test('QR links open the receiver and return an answer to the original sender tab
   }
 });
 
-test('an Internet offer link requires explicit mode approval and does not start ICE on page load', async ({
+test('rejects a legacy Internet link without starting ICE or changing local-only settings', async ({
   page,
   baseURL,
 }) => {
@@ -178,7 +178,7 @@ test('an Internet offer link requires explicit mode approval and does not start 
         v: 1,
         type: 'offer',
         mode: 'internet',
-        name: 'Internet sender',
+        name: 'Old sender',
         session: randomUUID(),
         created: Date.now(),
         sdp: 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=fingerprint:sha-256 12:34\r\n',
@@ -187,21 +187,12 @@ test('an Internet offer link requires explicit mode approval and does not start 
   const url = new URL(baseURL!);
   url.hash = `/receive?connect=${raw}`;
   await page.goto(url.href);
-  await expect(page.getByRole('button', { name: 'Accept offer and create answer' })).toBeDisabled();
-  await expect(page.getByRole('status', { name: 'Pairing invitation' })).toContainText(
-    'Internet pairing contacts Google STUN',
-  );
-  expect(
-    await page.evaluate(
-      () => (window as unknown as { testPeers: RTCPeerConnection[] }).testPeers.length,
-    ),
-  ).toBe(0);
-  await page.getByRole('button', { name: 'Use Internet for this invitation' }).click();
-  await expect(page.getByRole('button', { name: 'Accept offer and create answer' })).toBeEnabled();
+  await expect(page.getByRole('alert')).toContainText('Internet pairing is no longer supported');
   expect(
     await page.evaluate(
       () => (window as unknown as { testPeers: RTCPeerConnection[] }).testPeers.length,
     ),
   ).toBe(0);
   await expect(page).toHaveURL(/#\/receive$/);
+  await expect(page.locator('.mode-pill')).toContainText('Local network');
 });

@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpFromLine, FilePlus2, FolderPlus, Link2, ShieldCheck, X } from 'lucide-react';
-import { engine } from '../services/runtime';
+import { engine, localPairing } from '../services/runtime';
+import { getLocalHelper } from '../services/webrtc/local-pairing.service';
 import { useApp } from '../store/app-store';
 import { errorMessage, formatBytes } from '../utils/format';
 import { TransferList } from '../components/common/TransferList';
@@ -24,6 +25,18 @@ export default function SendFiles() {
     } catch (e) {
       toast(errorMessage(e), 'error');
     }
+  };
+  const pairToSend = () => {
+    useApp.setState({ pairingOpen: true });
+    void getLocalHelper()
+      .then(async (helper) => {
+        if (
+          helper?.sender &&
+          ['idle', 'failed', 'disconnected'].includes(useApp.getState().connection)
+        )
+          await localPairing.start();
+      })
+      .catch((error) => toast(errorMessage(error), 'error'));
   };
   return (
     <div className="page">
@@ -130,9 +143,7 @@ export default function SendFiles() {
             </span>
             <button
               className="button button-primary"
-              onClick={
-                connection === 'connected' ? start : () => useApp.setState({ pairingOpen: true })
-              }
+              onClick={connection === 'connected' ? start : pairToSend}
             >
               {connection === 'connected' ? <ArrowUpFromLine size={18} /> : <Link2 size={18} />}{' '}
               {connection === 'connected' ? 'Start transfer' : 'Connect to send'}

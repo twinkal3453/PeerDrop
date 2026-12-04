@@ -7,7 +7,7 @@ export interface ConnectionPayload {
   name: string;
   session: string;
   created: number;
-  mode: 'local' | 'internet';
+  mode: 'local';
 }
 async function readBounded(stream: ReadableStream<Uint8Array>, limit: number) {
   const reader = stream.getReader();
@@ -36,6 +36,10 @@ async function readBounded(stream: ReadableStream<Uint8Array>, limit: number) {
 export function validatePayload(value: unknown): ConnectionPayload {
   if (!value || typeof value !== 'object') throw new Error('Invalid connection payload.');
   const p = value as Partial<ConnectionPayload>;
+  if ((value as { mode?: string }).mode === 'internet')
+    throw new Error(
+      'Internet pairing is no longer supported. Create a new local connection on the same network.',
+    );
   if (
     p.v !== 1 ||
     !['offer', 'answer'].includes(p.type ?? '') ||
@@ -50,7 +54,7 @@ export function validatePayload(value: unknown): ConnectionPayload {
     typeof p.session !== 'string' ||
     !/^[a-f0-9-]{36}$/i.test(p.session) ||
     !Number.isFinite(p.created) ||
-    !['local', 'internet'].includes(p.mode ?? '')
+    p.mode !== 'local'
   )
     throw new Error('Invalid PeerDrop payload. Copy or import the complete offer or answer.');
   if (Math.abs(Date.now() - p.created!) > 30 * 60_000)
@@ -104,16 +108,18 @@ export async function decodePayload(input: string): Promise<ConnectionPayload> {
       throw new Error('This pairing link does not match its connection payload type.');
     return payload;
   } catch (error) {
-    if (error instanceof Error && /expired|browser|payload/.test(error.message)) throw error;
+    if (error instanceof Error && /expired|browser|payload|no longer supported/.test(error.message))
+      throw error;
     throw new Error('The connection payload is damaged. Copy or export it again.');
   }
 }
 export async function connectionFingerprint(local: string, remote: string) {
   const extract = (sdp: string) => sdp.match(/a=fingerprint:sha-256 ([\dA-F:]+)/i)?.[1] ?? '';
-  const pair = [extract(local), extract(remote)].sort().join('|');
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pair));
-  return Array.from(new Uint8Array(hash).slice(0, 12), (b) => b.toString(16).padStart(2, '0'))
-    .join('')
-    .match(/.{4}/g)!
-    .join(' ');
+  // Display both full certificate fingerprints in a stable order. This also
+  // works on a LAN HTTP origin where Web Crypto's subtle API is unavailable.
+  const pair = [extract(local), extract(remote)]
+    .sort()
+    .map((value) => value.replaceAll(':', '').toLowerCase());
+  if (pair.some((value) => !value)) throw new Error('Missing certificate fingerprint.');
+  return pair.map((value) => value.match(/.{1,4}/g)!.join(' ')).join(' / ');
 }

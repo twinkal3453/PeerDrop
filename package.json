@@ -4,6 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "local": "npm run build && node scripts/local-helper.mjs",
+    "local:serve": "node scripts/local-helper.mjs",
+    "test:helper": "node --test scripts/local-helper.test.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1",

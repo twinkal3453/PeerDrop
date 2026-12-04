@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../../store/app-store';
-import { peer } from '../../services/runtime';
+import { localPairing, peer } from '../../services/runtime';
+import { parseLocalPairingLink } from '../../services/webrtc/local-pairing.service';
 import { MAX_PAIRING_INPUT_LENGTH } from '../../services/webrtc/pairing-links.service';
 import { errorMessage } from '../../utils/format';
 
@@ -13,13 +14,20 @@ export function PairingLinkImport() {
   useEffect(() => {
     if (!hydrated || !location.search) return;
     const oversized = location.search.length > MAX_PAIRING_INPUT_LENGTH;
-    if (!oversized && !new URLSearchParams(location.search).has('connect')) return;
+    const query = new URLSearchParams(location.search);
+    if (!oversized && !query.has('connect') && !query.has('lan')) return;
     const controller = new AbortController();
     const url = new URL(window.location.href);
     url.hash = location.pathname + location.search;
     void (async () => {
       try {
         if (oversized) throw new Error('Connection input is too large.');
+        if (query.has('lan')) {
+          if (!parseLocalPairingLink(url.href)) throw new Error('Invalid local pairing link.');
+          await localPairing.join(url.href);
+          if (!controller.signal.aborted) setNotice(undefined);
+          return;
+        }
         const result = await peer.importInvitation(url.href, controller.signal);
         if (!controller.signal.aborted)
           setNotice(

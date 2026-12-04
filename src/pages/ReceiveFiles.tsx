@@ -23,54 +23,56 @@ export default function ReceiveFiles() {
           {connection === 'connected' ? `Connected to ${peerName}` : 'Waiting for a connection'}
         </span>
       </div>
-      <div className="receive-hero panel">
-        <div className="receive-hero-copy">
-          <span className="action-icon">
-            <ArrowDownToLine size={30} />
-          </span>
-          <h2>Let’s connect the dots.</h2>
-          <p>
-            Ask the sender to generate a connection offer.
-            <br />
-            Scan it, paste it, or open a connection file.
-            <br />
-            Send your answer back to finish pairing.
-          </p>
-          <button className="button button-primary" onClick={open}>
-            <Link2 size={18} />
-            Pair with sender
-          </button>
+      {connection !== 'connected' && (
+        <div className="receive-hero panel">
+          <div className="receive-hero-copy">
+            <span className="action-icon">
+              <ArrowDownToLine size={30} />
+            </span>
+            <h2>Let’s connect the dots.</h2>
+            <p>
+              Ask the sender to generate a local pairing QR.
+              <br />
+              Scan it once to pair automatically on the same network.
+              <br />
+              Then approve the files you want to receive.
+            </p>
+            <button className="button button-primary" onClick={open}>
+              <Link2 size={18} />
+              Pair with sender
+            </button>
+          </div>
+          <div className="receive-options">
+            <button onClick={open}>
+              <span>
+                <QrCode size={24} />
+              </span>
+              <div>
+                <strong>Scan a QR code</strong>
+                <p>Point, scan, and get a little closer.</p>
+              </div>
+            </button>
+            <button onClick={open}>
+              <span>
+                <Link2 size={24} />
+              </span>
+              <div>
+                <strong>Paste a connection payload</strong>
+                <p>The complete offer. No lookup server.</p>
+              </div>
+            </button>
+            <button onClick={open}>
+              <span>
+                <FileInput size={24} />
+              </span>
+              <div>
+                <strong>Import a connection file</strong>
+                <p>For when a QR needs more room.</p>
+              </div>
+            </button>
+          </div>
         </div>
-        <div className="receive-options">
-          <button onClick={open}>
-            <span>
-              <QrCode size={24} />
-            </span>
-            <div>
-              <strong>Scan a QR code</strong>
-              <p>Point, scan, and get a little closer.</p>
-            </div>
-          </button>
-          <button onClick={open}>
-            <span>
-              <Link2 size={24} />
-            </span>
-            <div>
-              <strong>Paste a connection payload</strong>
-              <p>The complete offer. No lookup server.</p>
-            </div>
-          </button>
-          <button onClick={open}>
-            <span>
-              <FileInput size={24} />
-            </span>
-            <div>
-              <strong>Import a connection file</strong>
-              <p>For when a QR needs more room.</p>
-            </div>
-          </button>
-        </div>
-      </div>
+      )}
       <section className="panel selected-panel">
         <div className="panel-heading">
           <h2>

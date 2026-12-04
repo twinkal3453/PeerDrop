@@ -2,16 +2,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../config/constants';
 import { PeerConnectionService } from '../services/webrtc/peer-connection.service';
-import { getIceServers } from '../services/webrtc/ice-configuration.service';
 import { decodePayload, encodePayload } from '../services/webrtc/signaling.service';
 import { useApp } from '../store/app-store';
 
 const baseSdp =
   'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=fingerprint:sha-256 12:34\r\n';
 const host = 'a=candidate:1 1 UDP 2122260223 192.168.1.5 50000 typ host\r\n';
-const publicAddress =
-  'a=candidate:2 1 UDP 1686052607 203.0.113.5 50001 typ srflx raddr 192.168.1.5 rport 50000\r\n';
-const settings = { ...DEFAULT_SETTINGS, mode: 'internet' as const, connectionTimeout: 30 };
+const settings = { ...DEFAULT_SETTINGS, mode: 'local' as const, connectionTimeout: 30 };
 
 class GatheringPeer extends EventTarget {
   static instances: GatheringPeer[] = [];
@@ -41,7 +38,7 @@ class GatheringPeer extends EventTarget {
     return { type: 'answer', sdp: baseSdp };
   }
   async setLocalDescription(description: RTCSessionDescriptionInit) {
-    this.localDescription = { ...description, sdp: baseSdp + host + publicAddress };
+    this.localDescription = { ...description, sdp: baseSdp + host };
   }
   async setRemoteDescription() {}
   complete() {
@@ -74,11 +71,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function begin(role: 'offer' | 'answer', mode: 'local' | 'internet' = 'internet') {
+async function begin(role: 'offer' | 'answer', mode: 'local' = 'local') {
   const input = await encodePayload({
     v: 1,
     type: 'offer',
-    sdp: baseSdp + host + publicAddress,
+    sdp: baseSdp + host,
     name: 'Sender',
     session: crypto.randomUUID(),
     created: Date.now(),
@@ -86,8 +83,8 @@ async function begin(role: 'offer' | 'answer', mode: 'local' | 'internet' = 'int
   });
   const pending =
     role === 'offer'
-      ? service.offer({ ...settings, mode }, getIceServers())
-      : service.receive(input, { ...settings, mode }, getIceServers());
+      ? service.offer({ ...settings, mode })
+      : service.receive(input, { ...settings, mode });
   await vi.advanceTimersByTimeAsync(0);
   return { pc: GatheringPeer.instances.at(-1)!, pending };
 }
@@ -105,7 +102,7 @@ it.each(['offer', 'answer'] as const)(
     expect(useApp.getState().connectionWarning).toBe('');
     const payload = await decodePayload(useApp.getState().localPayload);
     expect(payload.type).toBe(role);
-    expect(payload.sdp).toContain(publicAddress);
+    expect(payload.sdp).toContain(host);
   },
 );
 
@@ -121,15 +118,15 @@ it.each(['offer', 'answer'] as const)(
     const payload = useApp.getState().localPayload;
     expect(useApp.getState().connection).toBe('waiting');
     expect(useApp.getState().connectionError).toBe('');
-    expect(useApp.getState().connectionWarning).toContain('Some network checks did not finish');
+    expect(useApp.getState().connectionWarning).toContain('Local address gathering did not finish');
     expect(useApp.getState().connectionWarning).not.toContain('No STUN-discovered');
-    expect((await decodePayload(payload)).sdp).toBe(baseSdp + host + publicAddress);
+    expect((await decodePayload(payload)).sdp).toBe(baseSdp + host);
     expect(remove).toHaveBeenCalledWith('icegatheringstatechange', expect.any(Function));
     expect(remove).toHaveBeenCalledWith('connectionstatechange', expect.any(Function));
     pc.localDescription!.sdp += 'a=candidate:late 1 UDP 1 203.0.113.6 50002 typ srflx\r\n';
     pc.complete();
     expect(useApp.getState().localPayload).toBe(payload);
-    expect(useApp.getState().connectionWarning).toContain('late addresses will not be shared');
+    expect(useApp.getState().connectionWarning).toContain('Only the addresses found so far');
   },
 );
 
@@ -144,41 +141,13 @@ it('gives manual exchange its full configured timeout after gathering', async ()
   expect(useApp.getState().connectionError).toContain('Pairing timed out');
 });
 
-it.each([false, true])(
-  'explains host-only Internet candidates when gathering is partial=%s',
-  async (partial) => {
-    const { pc, pending } = await begin('answer');
-    pc.localDescription!.sdp = baseSdp + host;
-    if (partial) await vi.advanceTimersByTimeAsync(45_000);
-    else pc.complete();
-    await pending;
-    expect(useApp.getState().connection).toBe('waiting');
-    expect(useApp.getState().connectionWarning).toContain(
-      'No STUN-discovered address or TURN relay',
-    );
-    expect(useApp.getState().connectionWarning).toContain('TCP/TLS');
-    expect((await decodePayload(useApp.getState().localPayload)).sdp).toBe(baseSdp + host);
-  },
-);
-
-it('retains gathered TURN relay candidates without a host-only warning', async () => {
-  const { pc, pending } = await begin('answer');
-  const relay =
-    'a=candidate:3 1 UDP 1 203.0.113.8 50003 typ relay raddr 192.168.1.5 rport 50000\r\n';
-  pc.localDescription!.sdp = baseSdp + host + relay;
-  await vi.advanceTimersByTimeAsync(45_000);
-  await pending;
-  expect((await decodePayload(useApp.getState().localPayload)).sdp).toContain(relay);
-  expect(useApp.getState().connectionWarning).not.toContain('No STUN-discovered');
-});
-
 it('keeps local candidate warnings independent of external servers', async () => {
   const { pc, pending } = await begin('answer', 'local');
   pc.localDescription!.sdp = baseSdp + host;
   await vi.advanceTimersByTimeAsync(45_000);
   await pending;
   expect(useApp.getState().connection).toBe('waiting');
-  expect(useApp.getState().connectionWarning).toContain('Some network checks did not finish');
+  expect(useApp.getState().connectionWarning).toContain('Local address gathering did not finish');
   expect(useApp.getState().connectionWarning).not.toContain('STUN');
 });
 
@@ -188,7 +157,9 @@ it('rejects a timed-out answer with no gathered candidates rather than producing
   pc.localDescription!.sdp = baseSdp;
   await vi.advanceTimersByTimeAsync(45_000);
   expect(await result).toBeInstanceOf(Error);
-  expect(useApp.getState().connectionError).toContain('No connection addresses were gathered');
+  expect(useApp.getState().connectionError).toContain(
+    'No local connection addresses were gathered',
+  );
   expect(useApp.getState().connection).toBe('failed');
   expect(useApp.getState().localPayload).toBe('');
   expect(service.pc).toBeUndefined();
@@ -215,7 +186,7 @@ it('preserves the actual ICE failure reason when aborting answer gathering', asy
   pc.oniceconnectionstatechange?.();
   expect(await result).toMatchObject({ message: expect.stringContaining('Connection failed.') });
   expect(useApp.getState().connection).toBe('failed');
-  expect(useApp.getState().connectionError).toContain('Add an authenticated TURN server');
+  expect(useApp.getState().connectionError).toContain('same network');
   expect(vi.getTimerCount()).toBe(0);
 });
 

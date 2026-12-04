@@ -1,4 +1,4 @@
-export type ConnectionMode = 'local' | 'internet';
+export type ConnectionMode = 'local';
 export interface PairingInvitation {
   input: string;
   type: 'offer' | 'answer';

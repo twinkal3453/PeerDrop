@@ -1,6 +1,6 @@
 # PeerDrop development plan
 
-The workspace was empty at initialization. Build a static React/TypeScript application in `peerdrop/`, with no signaling service, remote storage or analytics. Strict local uses no ICE servers; Internet mode now includes the user-requested Google STUN default. QR generation must use `code-generator-library`.
+Current scope: same-network sharing only, empty ICE servers, static frontend plus the explicitly user-approved sender-run local helper for automatic one-scan pairing. No cloud signaling, discovery, telemetry or file uploads. QR generation continues to use `code-generator-library`. Earlier Internet-mode decisions below are historical and superseded.
 
 - [x] Phase 1: Vite, strict TypeScript, Tailwind, lint, format and test configuration.
 - [x] Phase 2: Responsive application shell, lazy routes, accessible light/dark UI.
@@ -17,10 +17,21 @@ The workspace was empty at initialization. Build a static React/TypeScript appli
 
 - Hash routing and relative build asset paths support static hosting under a subdirectory.
 - Reliable, ordered RTCDataChannel; 16 KiB default chunks with explicit framing and acknowledged completion.
-- Strict local mode uses `iceServers: []`. Internet mode defaults to `stun:stun.l.google.com:19302`, with optional session-only custom overrides; TURN credentials stay in memory.
+- Every peer uses `iceServers: []`. Internet controls/configuration are removed; old settings and payloads cannot re-enable them.
 - Receive to a user selected file handle when available, with a bounded Blob fallback.
 - Store metadata/settings in IndexedDB; never persist received contents by default.
 - No fabricated discovery, transfer history, connection state, statistics or short pairing codes.
+
+## Same-network one-scan local helper — 2026-12-04
+
+- User requested removal of Internet functionality and approved a sender-run local helper as an explicit exception to the static-only signaling restriction. AGENTS.md now records that exception; the static app and manual fallback remain available.
+- The Node built-in helper serves dist and temporary offer/answer messages on the LAN. Sender localhost access, private-IP/Host/Origin restrictions, separate random capabilities, one receiver claim/answer, 30–300 second expiry, cancellation and bounded concurrent messages/sessions are implemented. No file transport, telemetry, discovery or disk persistence is added to the helper.
+- A selected-file Connect to send action creates a short local QR. Opening/scanning it loads the helper-served app, automatically returns the receiver answer and applies it on the original sender. Only queued IDs captured at QR creation are automatically offered; file approval, bounded ArrayBuffers, receiver validation and FILE_ACK are preserved.
+- HTTP LAN operation uses cryptographic getRandomValues IDs and both full sorted DTLS certificate fingerprints. Default HTTP requires a trusted LAN; optional trusted TLS certificates are supported. Secure-context camera/PWA/clipboard/file-picker limitations and a computer-based sender requirement are documented. The in-app HTTPS scanner can navigate to a validated local helper QR; it does not fetch arbitrary origins.
+- Internet settings, credentials UI, external ICE configuration and default Google STUN are removed. Legacy Internet preferences normalize to local; Internet invitations are rejected before peer creation. Protocol/security/architecture/deployment/testing docs match the local-only behavior.
+- Verified on Windows with installed Chrome, 2026-12-04: typecheck, ESLint, all 96 Vitest tests across ten files, all eight real-HTTP helper tests, production build, Prettier and whitespace checks passed. All 12 distinct Chrome browser checks passed on this build across the full-suite run and the affected two-test rerun after correcting the mobile test navigation. The helper tests decoded the actual generated QR, loaded the receiver on a private LAN-IP HTTP origin in a separate browser context, completed native pairing without an answer QR, waited for file approval, transferred 1,050,000 binary bytes with matching SHA-256 and acknowledged sender completion, kept a later selection queued, compared both full certificate fingerprints, and verified empty ICE configuration, no token/SDP persistence, private-only requests, replay rejection and reset invalidation. Existing manual pairing, delayed gathering, bidirectional/empty/multiple-file transfers, writer/credit/cancellation, QR and offline-shell tests also passed. Stale detection/session/answer continuation regressions passed. Desktop QR and 390px receiver approval screenshots were inspected without horizontal overflow. The static shell precaches 32 entries (611.29 KiB). These are same-computer browser contexts, including LAN-IP access; physical phones, cameras, Wi-Fi topology and trusted TLS provisioning remain untested.
+
+## Historical implementation records (superseded where they describe Internet mode)
 
 ## Backend-free pairing QR links — 2026-12-04
 

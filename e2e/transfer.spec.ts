@@ -75,7 +75,7 @@ async function pair(sender: Page, receiver: Page, answerTimeout = 20_000) {
   await expect(receiver.getByRole('heading', { name: 'You’re connected.' })).toBeVisible({
     timeout: 20_000,
   });
-  await expect(sender.locator('.fingerprint code')).toHaveText(/^[a-f0-9]{4}( [a-f0-9]{4}){5}$/);
+  await expect(sender.locator('.fingerprint code')).toHaveText(/^[a-f0-9 ]+ \/ [a-f0-9 ]+$/);
   const fingerprint = await sender.locator('.fingerprint code').textContent();
   await expect(receiver.locator('.fingerprint code')).toHaveText(fingerprint!);
   await sender.getByRole('button', { name: 'Let’s share files' }).click();

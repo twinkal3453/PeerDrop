@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react';
 import {
   Check,
-  Globe2,
   HardDrive,
   Info,
   Monitor,
@@ -12,18 +11,16 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useApp } from '../store/app-store';
-import { engine, peer, resetIceServers } from '../services/runtime';
+import { engine, peer } from '../services/runtime';
 import { storage } from '../services/storage/indexed-db.service';
 import { DEFAULT_SETTINGS, MiB } from '../config/constants';
 import { Modal } from '../components/ui/Modal';
 import { errorMessage } from '../utils/format';
-import { IceSettings } from '../features/connection/IceSettings';
 export default function Settings() {
-  const { settings, updateSettings, toast, connection } = useApp();
+  const { settings, updateSettings, toast } = useApp();
   const [name, setName] = useState(settings.deviceName);
   const [confirm, setConfirm] = useState(false);
   const close = useCallback(() => setConfirm(false), []);
-  const modeLocked = !['idle', 'disconnected', 'failed'].includes(connection);
   const clear = async () => {
     try {
       peer.disconnect();
@@ -31,7 +28,6 @@ export default function Settings() {
       await storage.clearAll();
       useApp.setState({ settings: DEFAULT_SETTINGS, history: [], transfers: [] });
       setName(DEFAULT_SETTINGS.deviceName);
-      resetIceServers();
       close();
       toast('Local application data has been cleared.');
     } catch (e) {
@@ -130,42 +126,13 @@ export default function Settings() {
               <Wifi size={21} />
               <div>
                 <h2>Your connection</h2>
-                <p>Local by default. A little further when you need it.</p>
+                <p>Same-network sharing only. Connect both devices to the same Wi-Fi or LAN.</p>
               </div>
             </div>
-            <div className="mode-options">
-              <button
-                disabled={modeLocked}
-                className={settings.mode === 'local' ? 'selected' : ''}
-                aria-pressed={settings.mode === 'local'}
-                onClick={() => updateSettings({ mode: 'local' })}
-              >
-                <Wifi size={22} />
-                <strong>Strict local</strong>
-                <p>
-                  Same network. Empty ICE server configuration. No external STUN or TURN traffic.
-                </p>
-              </button>
-              <button
-                disabled={modeLocked}
-                className={settings.mode === 'internet' ? 'selected' : ''}
-                aria-pressed={settings.mode === 'internet'}
-                onClick={() => updateSettings({ mode: 'internet' })}
-              >
-                <Globe2 size={22} />
-                <strong>Internet</strong>
-                <p>
-                  Different networks. Google STUN is included by default. Add TURN if a direct
-                  connection is blocked.
-                </p>
-              </button>
-            </div>
-            {modeLocked && (
-              <p className="small muted">
-                Disconnect or reset pairing before changing connection mode.
-              </p>
-            )}
-            {settings.mode === 'internet' && <IceSettings locked={modeLocked} />}
+            <p className="small muted">
+              No external connection servers are used. For one-scan pairing, run the local helper on
+              the sender and open its localhost URL before selecting files.
+            </p>
             <label className="field setting-field">
               Pairing timeout
               <select

@@ -354,10 +354,17 @@ strong {
   border-radius: 50%;
   margin-left: 5px;
 }
-.mode-internet {
-  color: var(--purple);
-  background: var(--purple-soft);
-  border-color: transparent;
+.local-pairing-panel {
+  padding: 20px;
+  margin-block: 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.local-pairing-panel code {
+  overflow-wrap: anywhere;
+}
+.local-pairing-panel .pair-payload {
+  margin-top: 20px;
 }
 .icon-button {
   display: inline-flex;

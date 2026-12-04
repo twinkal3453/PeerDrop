@@ -1,163 +1,67 @@
 # PeerDrop
 
-Private, frontend-only file sharing between browsers. Files travel over an encrypted, reliable, ordered WebRTC DataChannel after explicit receiver approval. There is no custom backend, database server, signaling server, discovery service, file upload API, or cloud file storage.
+Same-network file sharing between browsers. Files use a reliable, ordered, encrypted WebRTC DataChannel with explicit receiver approval and acknowledged completion. Internet mode has been removed: every connection uses `iceServers: []`.
 
-## Run locally
+## One-scan sharing
 
-Use Node.js 22.12+ (Node.js 24 recommended) and npm. Node is only used for development, testing and building.
+The sender needs a computer with Node.js 22.12+ (Node 24 recommended). The receiver needs a browser; it does not install a helper.
 
 ```sh
-npm install
+npm ci
+npm run local
+```
+
+1. Keep both devices on the same Wi-Fi or LAN. In the sender browser open the localhost URL printed by the helper, normally `http://127.0.0.1:4175/#/send`.
+2. Select files and click **Connect to send**. A short pairing-link QR appears automatically. Without a selected file, use **Connect a device → Generate pairing QR**.
+3. The receiver scans this QR using a phone camera or PeerDrop's scanner on an HTTPS/localhost app. Open the scanned link. The app is served from the sender's LAN address and pairs automatically; there is no answer QR to send back.
+4. The selected files are offered automatically. The receiver chooses **Accept** or **Decline** for each file. Files added after QR creation need a separate explicit send action.
+5. Use **Save file** for a completed browser download. Completion on the sender requires validated receiver completion and `FILE_ACK`.
+
+Keep the helper terminal and both tabs open. Only one receiver can claim a QR. Reset, expiry or successful answer exchange invalidates it; create a fresh QR after a reload or failed attempt. The default timeout is 60 seconds, configurable in Settings. If the sender has several adapters, select the address on the receiver's network or restart with `node scripts/local-helper.mjs --address 192.168.1.10` after building.
+
+The helper serves the app and holds only temporary pairing messages in RAM. It never receives file bytes and uses no cloud service, external connection server, discovery lookup, account or telemetry. It binds the local interfaces but rejects public client addresses and unexpected Host/Origin headers. Sender session creation/read/delete are restricted to localhost; LAN receivers need the unguessable QR capability. Allow Node only on your private network if Windows Firewall asks. Do not port-forward this service.
+
+**Use the default HTTP helper only on a trusted LAN.** Local app code and pairing messages use HTTP and can be tampered with by an attacker on that path; WebRTC file encryption alone does not fix that. Trusted HTTPS certificates are supported:
+
+```sh
+npm run build
+node scripts/local-helper.mjs --cert path/to/trusted-cert.pem --key path/to/private-key.pem
+```
+
+The certificate must be trusted by both browsers and cover the sender URL and chosen LAN IP. See [DEPLOYMENT.md](DEPLOYMENT.md). An HTTP LAN origin has no in-app camera, clipboard, service worker or direct-file-picker APIs; scan with the system camera or an already-open HTTPS PeerDrop app instead. Bounded Blob downloads remain available. Mobile-only sender hosting is not provided by this Node helper; manual pairing remains available there.
+
+## Browser-only fallback
+
+A static HTTPS deployment still works without Node. Under **Manual pairing fallback**, the sender generates an offer QR/link/text/file. The receiver accepts it, creates an answer and returns it to the original sender tab. The sender applies it with **Connect device**, then chooses **Start transfer**. This flow needs both directions of signaling. Same-origin answer tabs can hand an answer to the original tab using BroadcastChannel; that is same-device messaging, not a LAN signaling path.
+
+Manual links carry a complete bounded offer/answer in the URL fragment. They are reviewed before starting WebRTC. Local-helper links instead carry an expiring single-receiver capability and automatically exchange local offer/answer messages. Both are private connection data; do not publish them. Both flows reject legacy Internet payloads and cannot replace an active connection. Compare both full certificate fingerprints, sorted identically on both devices, through a trusted channel to verify your peer. Names are labels, not authentication.
+
+## Features and limits
+
+- QR generation uses **[code-generator-library](https://www.npmjs.com/package/code-generator-library)**; scanning uses `qr-scanner`. Manual QR payloads above 1,800 UTF-8 bytes use text/file fallback.
+- Multiple files, folder selection where supported, bidirectional sharing, rejection, cancellation, retry with new IDs and progress/history.
+- ArrayBuffer chunks from bounded File slices; reliable framing, exact byte/index/offset checks, backpressure and receiver credit. Files are never encoded as media/video.
+- Default chunks: 16 KiB, configurable 4–64 KiB and capped by the negotiated channel maximum. Default incoming-file limit: 512 MiB. Shared Blob budget: 128 MiB, configurable 32–256 MiB. Supported secure contexts can stream to a chosen file writer.
+- Safe base filenames, duplicate-name suffixes, opaque downloads and raster-only previews. No automatic download or file execution.
+- IndexedDB preferences/history contain metadata only. Files, object URLs, SDP and helper credentials are never persisted in application storage. Old Internet preferences are forced to local.
+- Responsive hash routes, relative assets, bundled fonts, accessible dialogs, themes and an offline static PWA shell on HTTPS/localhost. The helper is still needed for new automatic pairing even if the shell is cached.
+
+Same-network connectivity can still fail with guest Wi-Fi/client isolation, firewalls, VPNs, mDNS/privacy restrictions or suspended tabs. Keep both browsers active, select the correct LAN adapter and create a fresh connection. Gathering waits up to 45 seconds and can use a nonempty partial snapshot with a warning. The separate pairing timeout starts after local payload generation. This does not guarantee every LAN or browser combination.
+
+## Development and verification
+
+```sh
 npm run dev
 npm run typecheck
 npm run lint
-npm run test
+npm test
+npm run test:helper
 npm run build
-npm run preview
-```
-
-Production output is entirely static in `dist/`. Serve it over HTTPS. Opening `index.html` directly through `file://` is unsupported. To access a development instance from a phone, use a trusted HTTPS development proxy/certificate; an ordinary LAN HTTP address is not a secure context for camera/service-worker APIs.
-
-## Features
-
-- Dashboard, send, receive, transfers, searchable/filterable history, settings and about routes.
-- Manual, validated SDP offer/answer exchange; compressed connection payloads with version, session ID, age and mode checks.
-- Pairing links and QR codes carry the full offer/answer in the URL fragment, open the appropriate app route, and require explicit review. Same-browser answer links can hand off to the original sender tab without a server.
-- QR generation using **[code-generator-library](https://www.npmjs.com/package/code-generator-library)**, camera scanning with `qr-scanner`, text/clipboard pairing, and connection file import/export.
-- QR capacity guard: payloads above 1,800 UTF-8 bytes use text/file alternatives; generation failure also falls back safely.
-- Drag/drop, multiple files, folder selection where supported, raster image previews and a sequential send queue.
-- Explicit accept/decline, cancellation, cancel all, retries with new transfer IDs, and bidirectional sharing.
-- Binary chunk framing, byte/index validation, negotiated message limits, backpressure and receiver progress credit.
-- Live bytes, progress, current/average speed, elapsed time and ETA; success requires receiver acknowledgment.
-- Safe duplicate filenames, bounded browser downloads and optional direct-to-disk streaming.
-- Local IndexedDB metadata/settings, CSV export with spreadsheet formula protection, clear history/data controls.
-- Light, dark and system themes; responsive layout, keyboard dialogs, reduced motion and notifications.
-- Offline PWA shell, install prompt where supported and update notification.
-- Connection fingerprint comparison and selected ICE candidate statistics when browser APIs expose them.
-
-## Sender workflow
-
-1. Open PeerDrop on both devices, preferably on the same Wi-Fi network.
-2. On the sending device, choose **Send files**, select files, and click **Connect a device**.
-3. Choose **I’m sending**, then **Generate connection offer**. Wait for ICE gathering.
-4. Share the QR, **Copy pairing link**, full payload text or exported connection file through a channel you trust. Keep the original sender tab open.
-5. Return the receiver’s **answer** by QR/link/payload. An answer link opened in another tab in the same browser profile/origin hands it to the original sender tab for review. Select **Connect device** there. Otherwise scan/paste the answer inside the original tab.
-6. Compare the connection fingerprints shown on both devices over a trusted channel.
-7. Close the dialog and select **Start transfer**. The receiver must approve each file.
-8. Check Active transfers. Completed means the receiver validated the byte count and acknowledged it.
-
-## Receiver workflow
-
-1. Choose **Receive files**, then **Pair with sender**.
-2. Open the sender’s pairing link or scan its QR with a phone camera to open PeerDrop. Review the invitation; explicitly select its mode if needed, then choose **Accept offer and create answer**. In-app raw QR/payload/file exchange still uses **Create answer**.
-3. Share the full generated answer with the sender. Both exchanges are necessary.
-4. Once connected, compare fingerprints. Accept or decline each incoming request.
-5. **Accept** uses the shared browser-memory budget. **Save directly to disk** asks for a local destination in supported browsers, then streams chunks there.
-6. Use **Save file** to download a completed Blob. Release a downloaded file to free the app’s retained memory.
-
-Folder selection flattens files to sanitized base filenames; directory trees are not recreated. Duplicate received names get a numeric suffix. Received contents are opaque downloads; raster previews are limited to PNG, JPEG, GIF and WebP.
-
-Pairing QR/link exchange is two-way: the receiver must return an answer to the sender. It replaces a signaling server, not the network path between devices. The link contains connection details, not file bytes, and does not bypass NAT/firewalls or provide identity verification. Files still require separate per-file receiver approval. Share links privately and compare fingerprints. Opening an offer link does not start ICE or change modes automatically. The app clears the displayed link after importing it; browser history/sync, clipboard and external messaging can retain links. Links expire with the underlying payload/session. If a full link is too large for QR but the raw payload fits, the QR uses the raw payload and must be scanned inside PeerDrop. A closed/reloaded sender tab cannot restore its original connection; start fresh if tab handoff is unavailable.
-
-## Connection modes
-
-**Strict local (default):** `RTCPeerConnection({ iceServers: [] })`. No external signaling, STUN or TURN endpoints are configured. Devices generally need mutually reachable host candidates on the same network. Wi-Fi client isolation, mDNS candidate behavior, firewalls, VPNs, browser privacy rules and network topology can prevent connectivity. The app does not discover devices automatically.
-
-**Internet (optional):** selecting Internet mode uses `stun:stun.l.google.com:19302` automatically. No username, password or manual Apply step is needed for this default. Google receives STUN connectivity requests when pairing in Internet mode; Strict local never uses this endpoint. STUN alone cannot connect every pair of networks, so an authenticated TURN server may still be needed.
-
-To override the default, enter server URLs and optional TURN credentials in Settings and apply them for this session. Advanced JSON supports multiple server entries. For example, replace the domains and credentials with details from a server you operate or are authorized to use:
-
-```json
-[
-  { "urls": "stun:your-server.example:3478" },
-  {
-    "urls": "turns:your-relay.example:5349",
-    "username": "your-user",
-    "credential": "your-password"
-  }
-]
-```
-
-STUN assists connectivity discovery. TURN may relay encrypted transfer traffic and can incur costs under the user’s own service agreement. PeerDrop provides no hosted ICE service. Custom endpoints and credentials remain in memory and are never saved to IndexedDB/localStorage. Reload or **Use default Google STUN** clears custom configuration and restores the default. **Clear session servers** explicitly removes all ICE servers for the current session and blocks Internet pairing until a configuration is restored. Clearing local application data restores Strict local mode and the dormant Internet default. Manual offer/answer signaling is used in both modes. Selected candidate statistics show Direct/Relayed when available; Unknown means the browser has not supplied enough information.
-
-Generating an offer or answer waits up to 45 seconds for ICE gathering. If checks are still pending but candidates exist, the app shares a snapshot of the gathered addresses and shows a warning; addresses gathered later are not added to the shared payload. No candidates at the deadline is an error. Internet payloads without a STUN-discovered address or TURN relay carry a network-access warning, since host candidates may not work between different networks. The configured pairing timeout starts when the local payload is ready, separately from gathering. Choose 120 seconds or more on both devices when gathering/manual exchange is slow. A generated payload is not a successful connection.
-
-## Architecture
-
-React 19, strict TypeScript, Vite, Tailwind CSS, Lucide, Zustand, React Router, IndexedDB, `code-generator-library`, `qr-scanner`, Vite PWA, Vitest, React Testing Library and Playwright. Fonts and icons are bundled locally.
-
-```mermaid
-flowchart LR
-  UI[React UI and routes] --> State[Zustand session state]
-  UI --> Pair[Manual SDP and QR pairing]
-  Pair --> RTC[RTCPeerConnection]
-  RTC --> Channel[Reliable ordered RTCDataChannel]
-  Channel --> Engine[Typed binary transfer engine]
-  Engine --> Local[File slices / bounded Blob / file writer]
-  State --> DB[(Local IndexedDB metadata)]
-  PWA[Static service worker] --> Shell[Offline app assets only]
-  Channel <-->|DTLS encrypted| Peer[Other browser]
-```
-
-```mermaid
-sequenceDiagram
-  participant S as Sender browser
-  participant U as Trusted manual exchange
-  participant R as Receiver browser
-  S->>S: Create channel, offer, finish ICE gathering
-  S->>U: Full offer payload / QR / file
-  U->>R: Offer
-  R->>R: Set offer, create answer, finish ICE gathering
-  R->>U: Full answer payload / QR / file
-  U->>S: Answer
-  S->>S: Set remote answer
-  S<<->>R: WebRTC DTLS DataChannel
-  S->>R: HANDSHAKE, FILE_OFFER
-  R->>S: FILE_ACCEPT (explicit approval)
-  S->>R: FILE_START, framed binary chunks, FILE_COMPLETE
-  R->>R: Validate exact bytes and finalize local sink
-  R->>S: FILE_ACK
-```
-
-See [ARCHITECTURE.md](ARCHITECTURE.md), [TRANSFER_PROTOCOL.md](TRANSFER_PROTOCOL.md), [SECURITY.md](SECURITY.md), [TESTING.md](TESTING.md), [DEPLOYMENT.md](DEPLOYMENT.md), and [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
-
-## Security and storage
-
-WebRTC encrypts transport but does not independently establish the identity of the remote person. Protect SDP exchanges and compare the symmetric fingerprint. Connection payloads can disclose network metadata; do not publish them. No file contents or complete SDP payloads are logged by the application. No content is sent through telemetry or third-party APIs.
-
-IndexedDB stores settings and transfer metadata, never received contents by default. Received Blob URLs live only in memory and are revoked when released or on page exit. Clearing application data stops transfers and erases local settings/history; it does not delete files already saved to the filesystem. The service worker caches only application assets.
-
-## Offline and browsers
-
-Load the production app online and allow the service worker to finish caching. Install when prompted, or use your browser’s install menu. On iOS, use Share → Add to Home Screen. Reopen/reload once to let the service worker control the app before testing offline.
-
-Offline app availability is separate from peer connectivity. Both browsers must remain open and active; mobile suspension, tab closure and background throttling can interrupt transfers. Interrupted transfers require a fresh attempt; there is no cross-session partial-file resume.
-
-Modern Chrome/Edge/Firefox/Safari and their mobile equivalents are targeted through feature detection. Direct file writers are primarily available in Chromium-based desktop browsers; Blob download is the fallback. HTTPS/localhost is required for camera, service workers, and clipboard APIs. Camera permission denial leaves text/file pairing available. PWA installation prompts vary by platform.
-
-## Limits and troubleshooting
-
-Default chunk size: 16 KiB; configurable 4–64 KiB and capped by the negotiated message size. Default incoming-file limit: 512 MiB. Default shared Blob memory budget: 128 MiB, configurable 32–256 MiB. Direct-to-disk still depends on local storage and browser support. File sizes are not unlimited.
-
-- **Cannot connect:** exchange both payloads; ensure both devices have the same connection mode, fresh payloads, synchronized clocks and a reachable network. Disable Wi-Fi client isolation if you administer the network, or use authorized custom ICE servers in Internet mode.
-- **Internet pairing fails across different networks:** the default Google STUN server cannot bypass every NAT/firewall. Use **Configure Internet connection** in the failure message to open Settings, apply an authenticated TURN endpoint and its credentials on both devices, then exchange a new offer and answer. If your provider offers TCP/TLS TURN, use those endpoints when UDP is blocked. PeerDrop does not supply a TURN service. If the message only says to check the network/firewall, update both devices to the latest deployed build; a cached PWA may still be running an older version. Finish any transfers before accepting the app update, then reapply custom servers because reload clears them.
-- **Answer creation is slow or warns that STUN found no address:** keep the tab active while gathering runs (up to 45 seconds). On mobile data, STUN may be blocked or slow. A partial answer can still be exchanged, but cross-network connectivity is not guaranteed; configure a reachable authenticated TURN relay or try another network if pairing fails. Use a fresh offer/answer after changing servers. Increasing the pairing timeout gives more time for manual exchange and does not change the gathering limit.
-- **Payload expired:** create a fresh connection; payloads are accepted within 30 minutes of creation. Pairing timeout is separately configurable.
-- **QR too large/cannot scan:** copy all text or export/import the connection file. Avoid sending screenshots with dense QR codes.
-- **Camera/clipboard unavailable:** use HTTPS/localhost, check permissions, or manually select/copy the text and import a connection file.
-- **File exceeds memory budget:** use direct-to-disk in a supported browser, release earlier received files, or select smaller files. Increasing a setting does not create additional physical memory.
-- **Unexpected close/storage error:** keep both tabs active, check local disk space, reconnect, and retry the failed outgoing file.
-- **History missing:** private browsing, disabled IndexedDB, cleared site data, or disabled history can prevent persistence. The UI reports storage errors and continues for the current session.
-
-## Tests
-
-```sh
-npm run test
 npm run test:e2e
 ```
 
-Browser integration tests use installed Google Chrome (`channel: 'chrome'`) and two independent browser contexts. They exchange actual offer/answer payloads and compare SHA-256 hashes of downloaded content, including empty, binary, multiple and reverse-direction files. Browser-specific tests are separate from the physical-device checklist in [TESTING.md](TESTING.md).
+`npm run local:serve` starts the helper against an existing `dist/`; `npm run local` builds first. The helper uses Node built-ins, with no additional runtime dependency. Browser tests use installed Google Chrome and localhost/LAN access. They validate native WebRTC binary transfer, SHA-256 integrity, approval, completion, helper cancellation and capability reuse. Same-host automation does not certify physical cameras or phone/Wi-Fi behavior.
 
-## Static deployment
+Static hosting still publishes only `dist/` over HTTPS, including the Cloudflare Workers static-assets deployment. Publishing static files does not launch a helper on anyone's device; the sender runs it locally. No cloud signaling/upload functions are required.
 
-Run `npm run build` and publish **only `dist/`** to GitHub Pages, Vercel, Netlify, Cloudflare Pages, IIS or Nginx. No Node process runs in production. Relative asset URLs and hash routes support subdirectory hosting without an SPA rewrite. HTTPS is recommended on all hosts. See [DEPLOYMENT.md](DEPLOYMENT.md) for headers and provider configuration.
+See [ARCHITECTURE.md](ARCHITECTURE.md), [TRANSFER_PROTOCOL.md](TRANSFER_PROTOCOL.md), [SECURITY.md](SECURITY.md), [TESTING.md](TESTING.md), [DEPLOYMENT.md](DEPLOYMENT.md) and [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).

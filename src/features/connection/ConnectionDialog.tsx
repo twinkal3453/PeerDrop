@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import {
   Check,
   Copy,
@@ -13,12 +13,13 @@ import {
 } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import { useApp } from '../../store/app-store';
-import { getIceServers, peer } from '../../services/runtime';
+import { peer } from '../../services/runtime';
 import { downloadBlob, errorMessage } from '../../utils/format';
 import { QrCode } from './QrCode';
 import { CameraScanner } from './CameraScanner';
 import { COPY } from '../../config/constants';
-import { INTERNET_SETUP_HELP } from '../../services/webrtc/ice-configuration.service';
+import { parseLocalPairingLink } from '../../services/webrtc/local-pairing.service';
+import { LocalPairingPanel } from './LocalPairingPanel';
 import {
   createPairingLink,
   MAX_PAIRING_INPUT_LENGTH,
@@ -35,6 +36,7 @@ export function ConnectionDialog() {
     fingerprint,
     peerName,
     pairingInvitation,
+    localPairing,
   } = useApp();
   const location = useLocation();
   const [role, setRole] = useState<'send' | 'receive'>(
@@ -57,6 +59,13 @@ export function ConnectionDialog() {
     [],
   );
   const scan = useCallback((value: string) => {
+    const local = parseLocalPairingLink(value);
+    if (local) {
+      // Navigate to the helper-served app instead of issuing mixed-content,
+      // cross-origin requests from a hosted HTTPS scanner.
+      window.location.assign(local.url);
+      return;
+    }
     useApp.setState({ pairingInvitation: undefined });
     setInput(value);
     setScanning(false);
@@ -86,8 +95,7 @@ export function ConnectionDialog() {
     }
   };
   const active = ['gathering', 'waiting', 'connecting'].includes(connection);
-  const setupRequired = settings.mode === 'internet' && !getIceServers().length;
-  const invitationModeMismatch = !!pairingInvitation && pairingInvitation.mode !== settings.mode;
+  const automatic = ['preparing', 'waiting', 'joining'].includes(localPairing.status);
   let shareLink = '';
   try {
     if (localPayload && localRole)
@@ -125,33 +133,33 @@ export function ConnectionDialog() {
         </div>
       ) : (
         <>
-          <p className="muted dialog-intro">
-            Pair once. Share over an encrypted connection. No account needed.
-          </p>
-          <div className="segmented">
-            <button
-              className={role === 'send' ? 'selected' : ''}
-              disabled={active}
-              onClick={() => setRole('send')}
-            >
-              I’m sending
-            </button>
-            <button
-              className={role === 'receive' ? 'selected' : ''}
-              disabled={active}
-              onClick={() => setRole('receive')}
-            >
-              I’m receiving
-            </button>
-          </div>
-          <div className="notice small">
-            <ShieldCheck size={18} />
-            <p>
-              {settings.mode === 'local'
-                ? COPY.localHelp
-                : 'Internet mode uses Google STUN by default, or your custom ICE servers. Some networks need an authenticated TURN relay configured in Settings on both devices. Pairing remains manual.'}
-            </p>
-          </div>
+          {!automatic && (
+            <>
+              <p className="muted dialog-intro">
+                Pair once. Share over an encrypted connection. No account needed.
+              </p>
+              <div className="segmented">
+                <button
+                  className={role === 'send' ? 'selected' : ''}
+                  disabled={active}
+                  onClick={() => setRole('send')}
+                >
+                  I’m sending
+                </button>
+                <button
+                  className={role === 'receive' ? 'selected' : ''}
+                  disabled={active}
+                  onClick={() => setRole('receive')}
+                >
+                  I’m receiving
+                </button>
+              </div>
+              <div className="notice small">
+                <ShieldCheck size={18} />
+                <p>{COPY.localHelp}</p>
+              </div>
+            </>
+          )}
           {pairingInvitation && (
             <div className="notice small" role="status" aria-label="Pairing invitation">
               <div>
@@ -162,57 +170,33 @@ export function ConnectionDialog() {
                     ? 'Accept the offer to create an answer, then return that answer to the sender. Files still need your approval.'
                     : 'Review this answer and select Connect device in this original sender tab.'}
                 </p>
-                {invitationModeMismatch && (
-                  <>
-                    <p>
-                      This invitation uses{' '}
-                      {pairingInvitation.mode === 'local' ? 'Strict local' : 'Internet'} mode.
-                      {pairingInvitation.mode === 'internet' &&
-                        ' Internet pairing contacts Google STUN by default, or the custom servers you applied.'}
-                    </p>
-                    <button
-                      className="text-button"
-                      onClick={() => void run(async () => peer.useInvitationMode())}
-                    >
-                      Use {pairingInvitation.mode === 'local' ? 'Strict local' : 'Internet'} for
-                      this invitation
-                    </button>
-                  </>
-                )}
               </div>
             </div>
           )}
-          {setupRequired && (
-            <div className="error-box" role="alert">
-              <p>{INTERNET_SETUP_HELP}</p>
-              <Link className="text-button" to="/settings" onClick={close}>
-                Configure Internet connection
-              </Link>
-            </div>
-          )}
+          <LocalPairingPanel receiving={role === 'receive'} />
           {connectionWarning && (
             <div className="notice small" role="status" aria-label="Connection gathering warning">
               <p>{connectionWarning}</p>
             </div>
           )}
-          {!localPayload && role === 'send' && (
+          {!automatic && !localPayload && role === 'send' && (
             <div className="pair-start">
               <div className="pair-orbit">
                 <Link2 size={36} />
               </div>
-              <h3>Start with a connection offer.</h3>
-              <p>Generate an offer, share it with your other device, then paste its answer here.</p>
+              <h3>Manual pairing fallback.</h3>
+              <p>Without the helper, exchange an offer and answer yourself.</p>
               <button
                 className="button button-primary"
-                disabled={busy || setupRequired}
-                onClick={() => void run(() => peer.offer(settings, getIceServers()))}
+                disabled={busy}
+                onClick={() => void run(() => peer.offer(settings))}
               >
                 {busy ? <LoaderCircle className="spin" size={18} /> : <QrIcon size={18} />}Generate
                 connection offer
               </button>
             </div>
           )}
-          {localPayload && (
+          {!automatic && localPayload && (
             <div className="pair-payload">
               <div>
                 <QrCode payload={pairingQrValue(localPayload, shareLink)} />
@@ -303,7 +287,7 @@ export function ConnectionDialog() {
               </div>
             </div>
           )}
-          {((role === 'receive' && !localPayload) || localRole === 'offer') && (
+          {!automatic && ((role === 'receive' && !localPayload) || localRole === 'offer') && (
             <div className="answer-input">
               <label className="field">
                 {localRole === 'offer'
@@ -324,12 +308,12 @@ export function ConnectionDialog() {
               <div className="button-row">
                 <button
                   className="button button-primary button-sm"
-                  disabled={busy || !input.trim() || setupRequired || invitationModeMismatch}
+                  disabled={busy || !input.trim()}
                   onClick={() =>
                     void run(() =>
                       localRole === 'offer'
                         ? peer.applyAnswer(input)
-                        : peer.receive(input, settings, getIceServers()),
+                        : peer.receive(input, settings),
                     )
                   }
                 >
@@ -366,14 +350,9 @@ export function ConnectionDialog() {
           {(error || connectionError) && (
             <div className="error-box" role="alert">
               <p>{error || connectionError}</p>
-              {settings.mode === 'internet' && connection === 'failed' && !setupRequired && (
-                <Link className="text-button" to="/settings" onClick={close}>
-                  Configure Internet connection
-                </Link>
-              )}
             </div>
           )}
-          {active && (
+          {active && !automatic && (
             <p className="pair-status">
               <span className="pulse-dot" />
               {connection === 'gathering'
@@ -385,7 +364,7 @@ export function ConnectionDialog() {
                     : 'Waiting for sender to apply your answer'}
             </p>
           )}
-          {(localPayload || connection === 'failed') && (
+          {(automatic || localPayload || connection === 'failed') && (
             <button
               className="text-button"
               onClick={() => {
